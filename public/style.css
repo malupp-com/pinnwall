@@ -150,7 +150,8 @@ button { font: inherit; cursor: pointer; }
 }
 .column.drop-target { border-color: #9c9384; background: #fffdf8; }
 .column-head { display: flex; align-items: center; gap: 6px; }
-.column-head h3 { margin: 0; font-size: 14px; flex: 1; cursor: text; }
+.column-head h3 { margin: 0; font-size: 14px; flex: 1; }
+.column-head h3.editable { cursor: text; }
 .column-head .count { color: var(--muted); font-size: 12px; }
 .column-notes {
   display: flex;
@@ -301,58 +302,6 @@ button { font: inherit; cursor: pointer; }
   .column { flex-basis: 82vw; }
 }
 
-/* ----------------------------- Übersicht -------------------------------- */
-
-.columns.overview {
-  display: block;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-.overview-board {
-  margin-bottom: 26px;
-  padding: 14px 16px 16px;
-  background: rgba(255, 253, 248, .72);
-  border: 1px solid var(--line);
-  border-left: 5px solid var(--board-color, var(--line));
-  border-radius: 14px;
-}
-.overview-board > header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-.overview-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  margin-left: -8px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 600;
-  color: inherit;
-}
-.overview-title:hover { background: #f2ede2; }
-.overview-title .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--board-color); }
-
-.overview-columns {
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-.overview-columns .column { flex: 0 0 240px; background: rgba(255, 255, 255, .5); }
-
-.column.readonly .column-head h3 { cursor: default; }
-.note.readonly { cursor: default; }
-.note.readonly .note-text.empty::before { content: "(leer)"; }
-
 /* ---------------------------- Board-Dialog ------------------------------ */
 
 .board-dialog {
@@ -394,6 +343,17 @@ button { font: inherit; cursor: pointer; }
   border-radius: 10px;
   background: var(--ink);
   color: #fff;
+}
+
+
+/* Board-Zugehoerigkeit einer Notiz in der Alle-Boards-Ansicht */
+.note-board {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, .42);
+  margin-bottom: 5px;
 }
 
 .board-list .dot-all {

@@ -82,8 +82,13 @@ Eine Spalte lässt sich nur löschen, wenn sie leer ist (sonst `409`).
 
 ## Bedienung
 
-- **Alle Boards**: erster Eintrag in der Sidebar — zeigt jedes Board mit seinen
-  Spalten und Notizen untereinander. Klick auf den Board-Namen springt hinein.
+- **Alle Boards**: erster Eintrag in der Sidebar — sieht aus wie ein normales
+  Board, enthält aber die Notizen aller Boards. Spalten mit gleichem Namen
+  werden zu einer zusammengelegt, jede Notiz trägt die Farbe ihres Boards und
+  dessen Namen als kleines Label. Text bearbeiten, verschieben und löschen geht
+  dort genauso; Spalten anlegen/umbenennen/löschen und neue Notizen nur im
+  einzelnen Board (sonst wäre das Zielboard mehrdeutig). Verschiebt man eine
+  Notiz in eine Spalte, die ihr Board nicht hat, ist der Eintrag gesperrt.
 - Notiz anlegen: `+` in der Spaltenkopfzeile.
 - Text bearbeiten: auf die Notiz klicken; `Cmd/Ctrl+Enter` oder Klick daneben
   speichert, `Esc` verwirft.

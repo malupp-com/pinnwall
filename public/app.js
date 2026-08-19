@@ -79,16 +79,70 @@ async function loadBoards() {
 async function show(view) {
   if (view === OVERVIEW || !state.boards.some((b) => b.id === view)) {
     state.view = OVERVIEW;
-    state.overview = await api('GET', '/boards/overview');
+    const overview = await api('GET', '/boards/overview');
+    const merged = mergeColumns(overview);
+    state.columns = merged.columns;
+    state.notes = merged.notes;
   } else {
     state.view = view;
+    const board = state.boards.find((b) => b.id === view);
     const data = await api('GET', `/boards/${view}`);
-    state.columns = data.columns;
-    state.notes = data.notes;
+    state.columns = data.columns.map((c) => ({ ...c, key: c.id }));
+    state.notes = data.notes.map((n) => ({
+      ...n, boardId: board.id, boardName: board.name, color: board.color, key: n.column,
+    }));
   }
   localStorage.setItem(LAST_BOARD_KEY, state.view);
   renderSidebar();
   render();
+}
+
+const isOverview = () => state.view === OVERVIEW;
+
+/**
+ * Alle Boards in EIN Board zusammenfuehren: Spalten mit gleichem Namen werden
+ * zu einer Spalte, jede Notiz behaelt ihr Board (Farbe + Ziel beim Verschieben).
+ */
+function mergeColumns(overview) {
+  const columns = new Map(); // key -> { key, name, order, byBoard }
+  const notes = [];
+
+  overview.forEach(({ board, columns: boardColumns, notes: boardNotes }) => {
+    const keyOf = new Map();
+
+    boardColumns.forEach((column) => {
+      const key = column.name.trim().toLowerCase();
+      keyOf.set(column.id, key);
+
+      const existing = columns.get(key);
+      if (existing) {
+        existing.order = Math.min(existing.order, column.order);
+        existing.byBoard[board.id] = column.id;
+      } else {
+        columns.set(key, {
+          key,
+          name: column.name,
+          order: column.order,
+          byBoard: { [board.id]: column.id },
+        });
+      }
+    });
+
+    boardNotes.forEach((note) => {
+      notes.push({
+        ...note,
+        boardId: board.id,
+        boardName: board.name,
+        color: board.color,
+        key: keyOf.get(note.column),
+      });
+    });
+  });
+
+  return {
+    columns: [...columns.values()].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name)),
+    notes,
+  };
 }
 
 /* ------------------------------ Sidebar --------------------------------- */
@@ -129,76 +183,23 @@ function renderSidebar() {
 /* ------------------------------ Rendering ------------------------------- */
 
 function render() {
-  if (state.view === OVERVIEW) renderOverview();
-  else renderBoard();
-}
+  const board = currentBoard();
+  el.title.textContent = board ? board.name : 'Alle Boards';
+  el.editBoard.hidden = !board;
+  el.deleteBoard.hidden = !board;
 
-function renderOverview() {
-  el.title.textContent = 'Alle Boards';
-  el.editBoard.hidden = true;
-  el.deleteBoard.hidden = true;
-  el.columns.classList.add('overview');
-
-  if (!state.overview.length) {
-    el.columns.replaceChildren(hint('Noch kein Board. Links auf „+ Neues Board" klicken.'));
+  if (!state.columns.length) {
+    el.columns.replaceChildren(hint(state.boards.length
+      ? 'Dieses Board hat keine Spalten.'
+      : 'Noch kein Board. Links auf „+ Neues Board" klicken.'));
     return;
   }
 
-  const sections = state.overview.map(({ board, columns, notes }) => {
-    const section = document.createElement('section');
-    section.className = 'overview-board';
-    section.style.setProperty('--board-color', `var(--note-${board.color})`);
-
-    const head = document.createElement('header');
-    const open = document.createElement('button');
-    open.className = 'overview-title';
-    open.innerHTML = '<span class="dot"></span>';
-    open.append(board.name);
-    open.title = 'Board öffnen';
-    open.addEventListener('click', () => guard(() => show(board.id)));
-
-    const count = document.createElement('span');
-    count.className = 'count';
-    count.textContent = `${notes.length} ${notes.length === 1 ? 'Notiz' : 'Notizen'}`;
-
-    head.append(open, count);
-
-    const row = document.createElement('div');
-    row.className = 'overview-columns';
-    row.append(...columns.map((column) => {
-      const inColumn = notes
-        .filter((n) => n.column === column.id)
-        .sort((a, b) => a.position - b.position);
-
-      const col = document.createElement('div');
-      col.className = 'column readonly';
-
-      const title = document.createElement('div');
-      title.className = 'column-head';
-      title.innerHTML = `<h3>${escapeHtml(column.name)}</h3>`
-        + `<span class="count">${inColumn.length || ''}</span>`;
-
-      const list = document.createElement('div');
-      list.className = 'column-notes';
-      list.append(...inColumn.map((note) => renderNote(note, board.color, { readonly: true })));
-
-      col.append(title, list);
-      return col;
-    }));
-
-    section.append(head, row);
-    return section;
-  });
-
-  el.columns.replaceChildren(...sections);
-}
-
-function renderBoard() {
-  const board = currentBoard();
-  el.title.textContent = board.name;
-  el.editBoard.hidden = false;
-  el.deleteBoard.hidden = false;
-  el.columns.classList.remove('overview');
+  const columns = state.columns.map(renderColumn);
+  if (!board) {
+    el.columns.replaceChildren(...columns);
+    return;
+  }
 
   const addColumn = document.createElement('button');
   addColumn.className = 'ghost add-column';
@@ -210,7 +211,7 @@ function renderBoard() {
     await show(board.id);
   }));
 
-  el.columns.replaceChildren(...state.columns.map((c) => renderColumn(c, board)), addColumn);
+  el.columns.replaceChildren(...columns, addColumn);
 }
 
 function hint(text) {
@@ -220,89 +221,95 @@ function hint(text) {
   return p;
 }
 
-function escapeHtml(value) {
-  return value.replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
-
-function renderColumn(column, board) {
+function renderColumn(column) {
+  const board = currentBoard();
   const notes = state.notes
-    .filter((n) => n.column === column.id)
-    .sort((a, b) => a.position - b.position);
+    .filter((n) => n.key === column.key)
+    .sort((a, b) => a.position - b.position || a.boardName.localeCompare(b.boardName));
 
   const wrapper = document.createElement('section');
   wrapper.className = 'column';
-  wrapper.dataset.columnId = column.id;
+  wrapper.dataset.columnKey = column.key;
 
   const head = document.createElement('div');
   head.className = 'column-head';
 
   const title = document.createElement('h3');
   title.textContent = column.name;
-  title.title = 'Klicken zum Umbenennen';
-  title.addEventListener('click', () => guard(async () => {
-    const name = prompt('Spalte umbenennen:', column.name);
-    if (!name || name === column.name) return;
-    await api('PATCH', `/boards/${board.id}/columns/${column.id}`, { name });
-    await show(board.id);
-  }));
 
   const count = document.createElement('span');
   count.className = 'count';
   count.textContent = notes.length || '';
+  head.append(title, count);
 
-  const addNote = document.createElement('button');
-  addNote.className = 'icon-btn';
-  addNote.textContent = '+';
-  addNote.title = 'Notiz hinzufügen';
-  addNote.addEventListener('click', () => guard(async () => {
-    const note = await api('POST', `/boards/${board.id}/notes`, { column: column.id, text: '' });
-    state.notes.push(note);
-    renderBoard();
-    const fresh = el.columns.querySelector(`[data-note-id="${note.id}"]`);
-    if (fresh) startEdit(fresh, note);
-  }));
+  // Spalten anlegen/umbenennen/loeschen und neue Notizen gibt es nur im einzelnen
+  // Board - in der Alle-Boards-Ansicht waere das Zielboard mehrdeutig.
+  if (board) {
+    title.title = 'Klicken zum Umbenennen';
+    title.classList.add('editable');
+    title.addEventListener('click', () => guard(async () => {
+      const name = prompt('Spalte umbenennen:', column.name);
+      if (!name || name === column.name) return;
+      await api('PATCH', `/boards/${board.id}/columns/${column.id}`, { name });
+      await show(board.id);
+    }));
 
-  const removeColumn = document.createElement('button');
-  removeColumn.className = 'icon-btn';
-  removeColumn.textContent = '×';
-  removeColumn.title = 'Spalte löschen';
-  removeColumn.addEventListener('click', () => guard(async () => {
-    if (!confirm(`Spalte „${column.name}" löschen?`)) return;
-    await api('DELETE', `/boards/${board.id}/columns/${column.id}`);
-    await show(board.id);
-  }));
+    const addNote = document.createElement('button');
+    addNote.className = 'icon-btn';
+    addNote.textContent = '+';
+    addNote.title = 'Notiz hinzufügen';
+    addNote.addEventListener('click', () => guard(async () => {
+      const created = await api('POST', `/boards/${board.id}/notes`, { column: column.id, text: '' });
+      state.notes.push({
+        ...created, boardId: board.id, boardName: board.name, color: board.color, key: created.column,
+      });
+      render();
+      const fresh = el.columns.querySelector(`[data-note-id="${created.id}"]`);
+      if (fresh) startEdit(fresh, state.notes.find((n) => n.id === created.id));
+    }));
 
-  head.append(title, count, addNote, removeColumn);
+    const removeColumn = document.createElement('button');
+    removeColumn.className = 'icon-btn';
+    removeColumn.textContent = '×';
+    removeColumn.title = 'Spalte löschen';
+    removeColumn.addEventListener('click', () => guard(async () => {
+      if (!confirm(`Spalte „${column.name}" löschen?`)) return;
+      await api('DELETE', `/boards/${board.id}/columns/${column.id}`);
+      await show(board.id);
+    }));
+
+    head.append(addNote, removeColumn);
+  }
 
   const list = document.createElement('div');
   list.className = 'column-notes';
-  list.append(...notes.map((note) => renderNote(note, board.color)));
+  list.append(...notes.map(renderNote));
 
   wrapper.append(head, list);
-  attachDropZone(wrapper, list, column.id);
+  attachDropZone(wrapper, list, column.key);
   return wrapper;
 }
 
 /** Die Farbe kommt immer vom Board, nicht von der Notiz. */
-function renderNote(note, color, { readonly = false } = {}) {
+function renderNote(note) {
   const card = document.createElement('article');
-  card.className = `note note-${color}`;
+  card.className = `note note-${note.color}`;
   card.dataset.noteId = note.id;
+  card.draggable = true;
+
+  // In der Alle-Boards-Ansicht muss sichtbar sein, wohin eine Notiz gehoert.
+  if (isOverview()) {
+    const badge = document.createElement('div');
+    badge.className = 'note-board';
+    badge.textContent = note.boardName;
+    card.append(badge);
+  }
 
   const text = document.createElement('div');
   text.className = note.text ? 'note-text' : 'note-text empty';
   text.textContent = note.text;
-  card.append(text);
-
-  if (readonly) {
-    card.classList.add('readonly');
-    return card;
-  }
-
-  card.draggable = true;
   text.addEventListener('click', () => startEdit(card, note));
+  card.append(text);
 
   const actions = document.createElement('div');
   actions.className = 'note-actions';
@@ -325,9 +332,9 @@ function renderNote(note, color, { readonly = false } = {}) {
   remove.title = 'Löschen';
   remove.addEventListener('click', () => guard(async () => {
     if (note.text && !confirm('Notiz löschen?')) return;
-    await api('DELETE', `/boards/${state.view}/notes/${note.id}`);
+    await api('DELETE', `/boards/${note.boardId}/notes/${note.id}`);
     state.notes = state.notes.filter((n) => n.id !== note.id);
-    renderBoard();
+    render();
   }));
 
   actions.append(spacer, move, remove);
@@ -368,7 +375,7 @@ function startEdit(card, note) {
 
     if (save && value !== note.text) {
       note.text = value;
-      guard(() => api('PATCH', `/boards/${state.view}/notes/${note.id}`, { text: value }));
+      guard(() => api('PATCH', `/boards/${note.boardId}/notes/${note.id}`, { text: value }));
     }
   };
 
@@ -401,10 +408,10 @@ function openMoveMenu(card, note) {
   state.columns.forEach((column) => {
     const button = document.createElement('button');
     button.textContent = column.name;
-    button.disabled = column.id === note.column;
+    button.disabled = column.key === note.key || !targetColumnId(column, note);
     button.addEventListener('click', () => {
       closeMenus();
-      guard(() => moveNote(note.id, column.id, Number.MAX_SAFE_INTEGER));
+      guard(() => moveNote(note.id, column.key, Number.MAX_SAFE_INTEGER));
     });
     menu.append(button);
   });
@@ -486,35 +493,40 @@ function attachDropZone(columnEl, list, columnId) {
   });
 }
 
+/** Die Spalten-ID im Board der Notiz - in der Alle-Boards-Ansicht je Board anders. */
+function targetColumnId(column, note) {
+  return isOverview() ? column.byBoard[note.boardId] : column.id;
+}
+
 /**
- * Optimistisch im lokalen State umsortieren, dann PATCH. Schlägt der PATCH fehl,
- * lädt guard() die Ansicht neu und der Zustand ist wieder konsistent.
+ * `position` ist der Index in der angezeigten Spalte. Der Server kennt aber nur
+ * Positionen innerhalb eines Boards, also zaehlen wir nur die Notizen desselben
+ * Boards, die davor liegen. Danach Ansicht neu laden - billiger als den
+ * gemischten Zustand lokal korrekt nachzuziehen.
  */
-async function moveNote(noteId, columnId, position) {
+async function moveNote(noteId, columnKey, position) {
   const note = state.notes.find((n) => n.id === noteId);
-  if (!note) return;
-  if (note.column === columnId && note.position === position) return;
+  const column = state.columns.find((c) => c.key === columnKey);
+  if (!note || !column) return;
 
-  const oldColumn = note.column;
-  const others = state.notes.filter((n) => n.id !== noteId);
-
-  const target = others.filter((n) => n.column === columnId).sort((a, b) => a.position - b.position);
-  note.column = columnId;
-  target.splice(Math.max(0, Math.min(target.length, position)), 0, note);
-  target.forEach((n, i) => { n.position = i; });
-
-  if (oldColumn !== columnId) {
-    others
-      .filter((n) => n.column === oldColumn)
-      .sort((a, b) => a.position - b.position)
-      .forEach((n, i) => { n.position = i; });
+  const columnId = targetColumnId(column, note);
+  if (!columnId) {
+    throw new Error(`Board „${note.boardName}" hat keine Spalte „${column.name}"`);
   }
 
-  renderBoard();
-  await api('PATCH', `/boards/${state.view}/notes/${noteId}`, {
+  const before = state.notes
+    .filter((n) => n.key === columnKey && n.id !== note.id)
+    .sort((a, b) => a.position - b.position || a.boardName.localeCompare(b.boardName))
+    .slice(0, position)
+    .filter((n) => n.boardId === note.boardId).length;
+
+  if (note.column === columnId && note.position === before) return;
+
+  await api('PATCH', `/boards/${note.boardId}/notes/${noteId}`, {
     column: columnId,
-    position: note.position,
+    position: before,
   });
+  await show(state.view);
 }
 
 /* --------------------------- Board-Dialog ------------------------------- */
