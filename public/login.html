@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Post-it-Board — Login</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>📌</text></svg>">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="login-page">
+  <form class="login-card note-yellow" id="login-form">
+    <h1>📌 Post-it-Board</h1>
+    <label for="password">Passwort</label>
+    <input type="password" id="password" name="password" autocomplete="current-password" autofocus required>
+    <button type="submit">Anmelden</button>
+    <p class="error" id="error" role="alert" hidden></p>
+  </form>
+
+  <script>
+    const form = document.getElementById('login-form');
+    const error = document.getElementById('error');
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      error.hidden = true;
+      const button = form.querySelector('button');
+      button.disabled = true;
+
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: document.getElementById('password').value }),
+        });
+        if (res.ok) {
+          window.location.href = '/';
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        error.textContent = data.error || 'Anmeldung fehlgeschlagen';
+        error.hidden = false;
+      } catch {
+        error.textContent = 'Server nicht erreichbar';
+        error.hidden = false;
+      } finally {
+        button.disabled = false;
+        form.querySelector('input').select();
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+services:
+  postit-board:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # Pflicht - ohne APP_PASSWORD startet der Container nicht.
+      APP_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD muss gesetzt sein (z.B. in .env)}
+      # Optional: sonst wird beim ersten Start data/.session-secret erzeugt.
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      NODE_ENV: production
+    volumes:
+      - ./data:/app/data

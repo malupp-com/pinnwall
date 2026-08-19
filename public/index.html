@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Post-it-Board</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>📌</text></svg>">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <h1>📌 Boards</h1>
+      <nav class="board-list" id="board-list"></nav>
+      <button class="ghost" id="new-board">+ Neues Board</button>
+      <div class="sidebar-footer">
+        <button class="ghost small" id="logout">Abmelden</button>
+      </div>
+    </aside>
+
+    <main class="board" id="board">
+      <header class="board-header">
+        <button class="ghost small only-mobile" id="toggle-sidebar" aria-label="Boards anzeigen">☰</button>
+        <h2 id="board-title">—</h2>
+        <div class="spacer"></div>
+        <button class="ghost small" id="rename-board" hidden>Umbenennen</button>
+        <button class="ghost small danger" id="delete-board" hidden>Board löschen</button>
+      </header>
+      <div class="columns" id="columns"></div>
+    </main>
+  </div>
+
+  <div class="backdrop" id="backdrop" hidden></div>
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
