@@ -1,13 +1,18 @@
 'use strict';
 
 const COLORS = ['yellow', 'pink', 'green', 'blue', 'orange', 'purple'];
+const COLOR_LABELS = {
+  yellow: 'Gelb', pink: 'Pink', green: 'Grün', blue: 'Blau', orange: 'Orange', purple: 'Lila',
+};
 const LAST_BOARD_KEY = 'postit:lastBoard';
+const OVERVIEW = '__overview__';
 
 const state = {
   boards: [],
-  boardId: null,
+  view: OVERVIEW,   // OVERVIEW oder eine boardId
   columns: [],
   notes: [],
+  overview: [],
 };
 
 const el = {
@@ -15,14 +20,17 @@ const el = {
   columns: document.getElementById('columns'),
   title: document.getElementById('board-title'),
   newBoard: document.getElementById('new-board'),
-  renameBoard: document.getElementById('rename-board'),
+  editBoard: document.getElementById('edit-board'),
   deleteBoard: document.getElementById('delete-board'),
   logout: document.getElementById('logout'),
   sidebar: document.getElementById('sidebar'),
   toggleSidebar: document.getElementById('toggle-sidebar'),
   backdrop: document.getElementById('backdrop'),
   toast: document.getElementById('toast'),
+  dialog: document.getElementById('board-dialog'),
 };
+
+const currentBoard = () => state.boards.find((b) => b.id === state.view);
 
 /* -------------------------------- API ---------------------------------- */
 
@@ -52,13 +60,13 @@ function toast(message) {
   toastTimer = setTimeout(() => { el.toast.hidden = true; }, 3000);
 }
 
-/** Alles, was schiefgehen kann, landet hier: Meldung zeigen + Board neu laden. */
+/** Alles, was schiefgehen kann, landet hier: Meldung zeigen + Ansicht neu laden. */
 async function guard(fn) {
   try {
     await fn();
   } catch (err) {
     toast(err.message);
-    if (state.boardId) await loadBoard(state.boardId);
+    await show(state.view).catch(() => {});
   }
 }
 
@@ -66,35 +74,38 @@ async function guard(fn) {
 
 async function loadBoards() {
   state.boards = await api('GET', '/boards');
+}
+
+async function show(view) {
+  if (view === OVERVIEW || !state.boards.some((b) => b.id === view)) {
+    state.view = OVERVIEW;
+    state.overview = await api('GET', '/boards/overview');
+  } else {
+    state.view = view;
+    const data = await api('GET', `/boards/${view}`);
+    state.columns = data.columns;
+    state.notes = data.notes;
+  }
+  localStorage.setItem(LAST_BOARD_KEY, state.view);
   renderSidebar();
+  render();
 }
 
-async function loadBoard(boardId) {
-  const data = await api('GET', `/boards/${boardId}`);
-  state.boardId = boardId;
-  state.columns = data.columns;
-  state.notes = data.notes;
-  localStorage.setItem(LAST_BOARD_KEY, boardId);
-  renderSidebar();
-  renderBoard();
-}
-
-function showEmptyState() {
-  state.boardId = null;
-  state.columns = [];
-  state.notes = [];
-  el.title.textContent = '—';
-  el.renameBoard.hidden = true;
-  el.deleteBoard.hidden = true;
-  el.columns.innerHTML = '<p class="empty-hint">Noch kein Board. Links auf „+ Neues Board" klicken.</p>';
-}
-
-/* ------------------------------ Rendering ------------------------------- */
+/* ------------------------------ Sidebar --------------------------------- */
 
 function renderSidebar() {
-  el.boardList.replaceChildren(...state.boards.map((board) => {
+  const overview = document.createElement('button');
+  overview.className = 'overview-link';
+  overview.setAttribute('aria-current', String(state.view === OVERVIEW));
+  overview.innerHTML = '<span class="dot dot-all"></span><span class="name">Alle Boards</span>';
+  overview.addEventListener('click', () => {
+    closeSidebar();
+    guard(() => show(OVERVIEW));
+  });
+
+  const boards = state.boards.map((board) => {
     const button = document.createElement('button');
-    button.setAttribute('aria-current', String(board.id === state.boardId));
+    button.setAttribute('aria-current', String(board.id === state.view));
 
     const dot = document.createElement('span');
     dot.className = 'dot';
@@ -107,19 +118,87 @@ function renderSidebar() {
     button.append(dot, name);
     button.addEventListener('click', () => {
       closeSidebar();
-      guard(() => loadBoard(board.id));
+      guard(() => show(board.id));
     });
     return button;
-  }));
+  });
+
+  el.boardList.replaceChildren(overview, ...boards);
+}
+
+/* ------------------------------ Rendering ------------------------------- */
+
+function render() {
+  if (state.view === OVERVIEW) renderOverview();
+  else renderBoard();
+}
+
+function renderOverview() {
+  el.title.textContent = 'Alle Boards';
+  el.editBoard.hidden = true;
+  el.deleteBoard.hidden = true;
+  el.columns.classList.add('overview');
+
+  if (!state.overview.length) {
+    el.columns.replaceChildren(hint('Noch kein Board. Links auf „+ Neues Board" klicken.'));
+    return;
+  }
+
+  const sections = state.overview.map(({ board, columns, notes }) => {
+    const section = document.createElement('section');
+    section.className = 'overview-board';
+    section.style.setProperty('--board-color', `var(--note-${board.color})`);
+
+    const head = document.createElement('header');
+    const open = document.createElement('button');
+    open.className = 'overview-title';
+    open.innerHTML = '<span class="dot"></span>';
+    open.append(board.name);
+    open.title = 'Board öffnen';
+    open.addEventListener('click', () => guard(() => show(board.id)));
+
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = `${notes.length} ${notes.length === 1 ? 'Notiz' : 'Notizen'}`;
+
+    head.append(open, count);
+
+    const row = document.createElement('div');
+    row.className = 'overview-columns';
+    row.append(...columns.map((column) => {
+      const inColumn = notes
+        .filter((n) => n.column === column.id)
+        .sort((a, b) => a.position - b.position);
+
+      const col = document.createElement('div');
+      col.className = 'column readonly';
+
+      const title = document.createElement('div');
+      title.className = 'column-head';
+      title.innerHTML = `<h3>${escapeHtml(column.name)}</h3>`
+        + `<span class="count">${inColumn.length || ''}</span>`;
+
+      const list = document.createElement('div');
+      list.className = 'column-notes';
+      list.append(...inColumn.map((note) => renderNote(note, board.color, { readonly: true })));
+
+      col.append(title, list);
+      return col;
+    }));
+
+    section.append(head, row);
+    return section;
+  });
+
+  el.columns.replaceChildren(...sections);
 }
 
 function renderBoard() {
-  const board = state.boards.find((b) => b.id === state.boardId);
-  el.title.textContent = board ? board.name : '—';
-  el.renameBoard.hidden = !board;
-  el.deleteBoard.hidden = !board;
-
-  const columns = state.columns.map(renderColumn);
+  const board = currentBoard();
+  el.title.textContent = board.name;
+  el.editBoard.hidden = false;
+  el.deleteBoard.hidden = false;
+  el.columns.classList.remove('overview');
 
   const addColumn = document.createElement('button');
   addColumn.className = 'ghost add-column';
@@ -127,14 +206,27 @@ function renderBoard() {
   addColumn.addEventListener('click', () => guard(async () => {
     const name = prompt('Name der Spalte:');
     if (!name) return;
-    await api('POST', `/boards/${state.boardId}/columns`, { name });
-    await loadBoard(state.boardId);
+    await api('POST', `/boards/${board.id}/columns`, { name });
+    await show(board.id);
   }));
 
-  el.columns.replaceChildren(...columns, addColumn);
+  el.columns.replaceChildren(...state.columns.map((c) => renderColumn(c, board)), addColumn);
 }
 
-function renderColumn(column) {
+function hint(text) {
+  const p = document.createElement('p');
+  p.className = 'empty-hint';
+  p.textContent = text;
+  return p;
+}
+
+function escapeHtml(value) {
+  return value.replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+function renderColumn(column, board) {
   const notes = state.notes
     .filter((n) => n.column === column.id)
     .sort((a, b) => a.position - b.position);
@@ -152,8 +244,8 @@ function renderColumn(column) {
   title.addEventListener('click', () => guard(async () => {
     const name = prompt('Spalte umbenennen:', column.name);
     if (!name || name === column.name) return;
-    await api('PATCH', `/boards/${state.boardId}/columns/${column.id}`, { name });
-    await loadBoard(state.boardId);
+    await api('PATCH', `/boards/${board.id}/columns/${column.id}`, { name });
+    await show(board.id);
   }));
 
   const count = document.createElement('span');
@@ -165,15 +257,11 @@ function renderColumn(column) {
   addNote.textContent = '+';
   addNote.title = 'Notiz hinzufügen';
   addNote.addEventListener('click', () => guard(async () => {
-    const note = await api('POST', `/boards/${state.boardId}/notes`, {
-      column: column.id,
-      color: COLORS[state.notes.length % COLORS.length],
-      text: '',
-    });
+    const note = await api('POST', `/boards/${board.id}/notes`, { column: column.id, text: '' });
     state.notes.push(note);
     renderBoard();
-    const fresh = el.columns.querySelector(`[data-note-id="${note.id}"] .note-text`);
-    if (fresh) startEdit(fresh.closest('.note'), note);
+    const fresh = el.columns.querySelector(`[data-note-id="${note.id}"]`);
+    if (fresh) startEdit(fresh, note);
   }));
 
   const removeColumn = document.createElement('button');
@@ -182,53 +270,45 @@ function renderColumn(column) {
   removeColumn.title = 'Spalte löschen';
   removeColumn.addEventListener('click', () => guard(async () => {
     if (!confirm(`Spalte „${column.name}" löschen?`)) return;
-    await api('DELETE', `/boards/${state.boardId}/columns/${column.id}`);
-    await loadBoard(state.boardId);
+    await api('DELETE', `/boards/${board.id}/columns/${column.id}`);
+    await show(board.id);
   }));
 
   head.append(title, count, addNote, removeColumn);
 
   const list = document.createElement('div');
   list.className = 'column-notes';
-  list.append(...notes.map(renderNote));
+  list.append(...notes.map((note) => renderNote(note, board.color)));
 
   wrapper.append(head, list);
   attachDropZone(wrapper, list, column.id);
   return wrapper;
 }
 
-function renderNote(note) {
+/** Die Farbe kommt immer vom Board, nicht von der Notiz. */
+function renderNote(note, color, { readonly = false } = {}) {
   const card = document.createElement('article');
-  card.className = `note note-${note.color}`;
+  card.className = `note note-${color}`;
   card.dataset.noteId = note.id;
-  card.draggable = true;
 
   const text = document.createElement('div');
   text.className = note.text ? 'note-text' : 'note-text empty';
   text.textContent = note.text;
+  card.append(text);
+
+  if (readonly) {
+    card.classList.add('readonly');
+    return card;
+  }
+
+  card.draggable = true;
   text.addEventListener('click', () => startEdit(card, note));
 
   const actions = document.createElement('div');
   actions.className = 'note-actions';
 
-  const swatches = document.createElement('div');
-  swatches.className = 'swatches';
-  swatches.append(...COLORS.map((color) => {
-    const swatch = document.createElement('button');
-    swatch.className = 'swatch';
-    swatch.style.background = `var(--note-${color})`;
-    swatch.title = color;
-    swatch.setAttribute('aria-pressed', String(color === note.color));
-    swatch.addEventListener('click', () => guard(async () => {
-      note.color = color;
-      card.className = `note note-${color}`;
-      swatches.querySelectorAll('.swatch').forEach((s, i) => {
-        s.setAttribute('aria-pressed', String(COLORS[i] === color));
-      });
-      await api('PATCH', `/boards/${state.boardId}/notes/${note.id}`, { color });
-    }));
-    return swatch;
-  }));
+  const spacer = document.createElement('span');
+  spacer.style.flex = '1';
 
   const move = document.createElement('button');
   move.className = 'icon-btn';
@@ -245,15 +325,13 @@ function renderNote(note) {
   remove.title = 'Löschen';
   remove.addEventListener('click', () => guard(async () => {
     if (note.text && !confirm('Notiz löschen?')) return;
-    await api('DELETE', `/boards/${state.boardId}/notes/${note.id}`);
+    await api('DELETE', `/boards/${state.view}/notes/${note.id}`);
     state.notes = state.notes.filter((n) => n.id !== note.id);
     renderBoard();
   }));
 
-  actions.append(swatches, document.createElement('span'), move, remove);
-  actions.querySelector('span').style.flex = '1';
-
-  card.append(text, actions);
+  actions.append(spacer, move, remove);
+  card.append(actions);
   attachDragSource(card, note);
   return card;
 }
@@ -290,7 +368,7 @@ function startEdit(card, note) {
 
     if (save && value !== note.text) {
       note.text = value;
-      guard(() => api('PATCH', `/boards/${state.boardId}/notes/${note.id}`, { text: value }));
+      guard(() => api('PATCH', `/boards/${state.view}/notes/${note.id}`, { text: value }));
     }
   };
 
@@ -340,7 +418,7 @@ document.addEventListener('click', (event) => {
 
 /* ---------------------------- Drag & Drop ------------------------------- */
 
-let dragged = null; // { id, el }
+let dragged = null;
 
 function attachDragSource(card, note) {
   card.addEventListener('dragstart', (event) => {
@@ -410,14 +488,12 @@ function attachDropZone(columnEl, list, columnId) {
 
 /**
  * Optimistisch im lokalen State umsortieren, dann PATCH. Schlägt der PATCH fehl,
- * lädt guard() das Board neu und der Zustand ist wieder konsistent.
+ * lädt guard() die Ansicht neu und der Zustand ist wieder konsistent.
  */
 async function moveNote(noteId, columnId, position) {
   const note = state.notes.find((n) => n.id === noteId);
   if (!note) return;
-
-  const sameSpot = note.column === columnId && note.position === position;
-  if (sameSpot) return;
+  if (note.column === columnId && note.position === position) return;
 
   const oldColumn = note.column;
   const others = state.notes.filter((n) => n.id !== noteId);
@@ -435,41 +511,103 @@ async function moveNote(noteId, columnId, position) {
   }
 
   renderBoard();
-  await api('PATCH', `/boards/${state.boardId}/notes/${noteId}`, {
+  await api('PATCH', `/boards/${state.view}/notes/${noteId}`, {
     column: columnId,
     position: note.position,
+  });
+}
+
+/* --------------------------- Board-Dialog ------------------------------- */
+
+/** Kleiner Modal-Dialog fuer Name + Farbe. Liefert {name, color} oder null. */
+function boardDialog({ heading, name = '', color = COLORS[0], submit = 'Speichern' }) {
+  const form = el.dialog.querySelector('form');
+  el.dialog.querySelector('h2').textContent = heading;
+  el.dialog.querySelector('.submit').textContent = submit;
+
+  const input = el.dialog.querySelector('input[name="name"]');
+  input.value = name;
+
+  let picked = color;
+  const swatches = el.dialog.querySelector('.swatches');
+  swatches.replaceChildren(...COLORS.map((c) => {
+    const swatch = document.createElement('button');
+    swatch.type = 'button';
+    swatch.className = 'swatch';
+    swatch.style.background = `var(--note-${c})`;
+    swatch.title = COLOR_LABELS[c];
+    swatch.setAttribute('aria-pressed', String(c === picked));
+    swatch.addEventListener('click', () => {
+      picked = c;
+      swatches.querySelectorAll('.swatch').forEach((s, i) => {
+        s.setAttribute('aria-pressed', String(COLORS[i] === picked));
+      });
+      el.dialog.style.setProperty('--preview', `var(--note-${picked})`);
+    });
+    return swatch;
+  }));
+  el.dialog.style.setProperty('--preview', `var(--note-${picked})`);
+
+  el.dialog.querySelector('#dialog-cancel').onclick = () => el.dialog.close();
+  el.dialog.showModal();
+  input.focus();
+  input.select();
+
+  return new Promise((resolve) => {
+    const onSubmit = (event) => {
+      event.preventDefault();
+      const value = input.value.trim();
+      if (!value) return;
+      cleanup();
+      el.dialog.close();
+      resolve({ name: value, color: picked });
+    };
+    const onClose = () => { cleanup(); resolve(null); };
+    function cleanup() {
+      form.removeEventListener('submit', onSubmit);
+      el.dialog.removeEventListener('close', onClose);
+    }
+    form.addEventListener('submit', onSubmit);
+    el.dialog.addEventListener('close', onClose);
   });
 }
 
 /* ------------------------------- Boards --------------------------------- */
 
 el.newBoard.addEventListener('click', () => guard(async () => {
-  const name = prompt('Name des Boards:');
-  if (!name) return;
-  const color = COLORS[state.boards.length % COLORS.length];
-  const board = await api('POST', '/boards', { name, color });
+  const result = await boardDialog({
+    heading: 'Neues Board',
+    color: COLORS[state.boards.length % COLORS.length],
+    submit: 'Anlegen',
+  });
+  if (!result) return;
+  const board = await api('POST', '/boards', result);
   await loadBoards();
-  await loadBoard(board.id);
+  await show(board.id);
   closeSidebar();
 }));
 
-el.renameBoard.addEventListener('click', () => guard(async () => {
-  const board = state.boards.find((b) => b.id === state.boardId);
-  const name = prompt('Board umbenennen:', board?.name ?? '');
-  if (!name || name === board?.name) return;
-  await api('PATCH', `/boards/${state.boardId}`, { name });
+el.editBoard.addEventListener('click', () => guard(async () => {
+  const board = currentBoard();
+  if (!board) return;
+  const result = await boardDialog({
+    heading: 'Board bearbeiten',
+    name: board.name,
+    color: board.color,
+  });
+  if (!result) return;
+  await api('PATCH', `/boards/${board.id}`, result);
   await loadBoards();
-  renderBoard();
+  await show(board.id);
 }));
 
 el.deleteBoard.addEventListener('click', () => guard(async () => {
-  const board = state.boards.find((b) => b.id === state.boardId);
-  if (!confirm(`Board „${board?.name}" mit allen Notizen löschen?`)) return;
-  await api('DELETE', `/boards/${state.boardId}`);
-  localStorage.removeItem(LAST_BOARD_KEY);
+  const board = currentBoard();
+  if (!board) return;
+  if (!confirm(`Board „${board.name}" mit allen Notizen löschen?`)) return;
+  await api('DELETE', `/boards/${board.id}`);
   await loadBoards();
-  if (state.boards.length) await loadBoard(state.boards[0].id);
-  else showEmptyState();
+  await show(OVERVIEW);
 }));
 
 el.logout.addEventListener('click', async () => {
@@ -494,8 +632,5 @@ el.backdrop.addEventListener('click', closeSidebar);
 
 guard(async () => {
   await loadBoards();
-  const last = localStorage.getItem(LAST_BOARD_KEY);
-  const start = state.boards.find((b) => b.id === last) || state.boards[0];
-  if (start) await loadBoard(start.id);
-  else showEmptyState();
+  await show(localStorage.getItem(LAST_BOARD_KEY) || OVERVIEW);
 });

@@ -24,6 +24,18 @@ router.post('/', async (req, res) => {
   res.status(201).json(await createBoard(req.body ?? {}));
 });
 
+// Alle Boards samt Spalten und Notizen - fuer die Uebersicht.
+// Muss vor '/:boardId' stehen, sonst frisst der Parameter die Route.
+router.get('/overview', async (req, res) => {
+  const boards = await listBoards();
+  const full = await Promise.all(boards.map(async (board) => ({
+    board,
+    columns: await listColumns(board.id),
+    notes: await listNotes(board.id),
+  })));
+  res.json(full);
+});
+
 // Spalten + Notizen fuers initiale Rendering in einem Rutsch
 router.get('/:boardId', async (req, res) => {
   const { boardId } = req.params;

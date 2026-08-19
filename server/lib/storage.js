@@ -218,7 +218,8 @@ async function saveNote(boardId, note) {
   await writeJson(noteFile(boardId, note.id), note);
 }
 
-export async function createNote(boardId, { column, color, text }) {
+// Notizen tragen keine eigene Farbe - die Farbe kommt vom Board.
+export async function createNote(boardId, { column, text }) {
   const columns = await listColumns(boardId);
   const target = columns.find((c) => c.id === column) || columns[0];
   if (!target) throw new HttpError(400, 'Board hat keine Spalten');
@@ -228,7 +229,6 @@ export async function createNote(boardId, { column, color, text }) {
   const note = {
     id: `note-${randomUUID()}`,
     column: target.id,
-    color: COLORS.includes(color) ? color : 'yellow',
     text: String(text ?? '').slice(0, 5000),
     position: inColumn.length,
     createdAt: now,
@@ -247,7 +247,7 @@ export async function updateNote(boardId, noteId, patch) {
   const oldColumn = note.column;
 
   if (patch.text !== undefined) note.text = String(patch.text).slice(0, 5000);
-  if (patch.color !== undefined && COLORS.includes(patch.color)) note.color = patch.color;
+  delete note.color; // Altbestand: Farbe lag frueher auf der Notiz
 
   let moved = false;
   if (patch.column !== undefined && patch.column !== note.column) {

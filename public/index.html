@@ -23,12 +23,26 @@
         <button class="ghost small only-mobile" id="toggle-sidebar" aria-label="Boards anzeigen">☰</button>
         <h2 id="board-title">—</h2>
         <div class="spacer"></div>
-        <button class="ghost small" id="rename-board" hidden>Umbenennen</button>
+        <button class="ghost small" id="edit-board" hidden>Bearbeiten</button>
         <button class="ghost small danger" id="delete-board" hidden>Board löschen</button>
       </header>
       <div class="columns" id="columns"></div>
     </main>
   </div>
+
+  <dialog class="board-dialog" id="board-dialog">
+    <form method="dialog">
+      <h2>Neues Board</h2>
+      <label for="board-name">Name</label>
+      <input id="board-name" name="name" maxlength="100" required autocomplete="off">
+      <label>Farbe <span class="hint-inline">— gilt für alle Notizen des Boards</span></label>
+      <div class="swatches"></div>
+      <div class="dialog-actions">
+        <button type="button" class="ghost" value="cancel" id="dialog-cancel">Abbrechen</button>
+        <button type="submit" class="submit">Speichern</button>
+      </div>
+    </form>
+  </dialog>
 
   <div class="backdrop" id="backdrop" hidden></div>
   <div class="toast" id="toast" hidden></div>

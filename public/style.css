@@ -300,3 +300,106 @@ button { font: inherit; cursor: pointer; }
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .3); z-index: 30; }
   .column { flex-basis: 82vw; }
 }
+
+/* ----------------------------- Übersicht -------------------------------- */
+
+.columns.overview {
+  display: block;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.overview-board {
+  margin-bottom: 26px;
+  padding: 14px 16px 16px;
+  background: rgba(255, 253, 248, .72);
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--board-color, var(--line));
+  border-radius: 14px;
+}
+.overview-board > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.overview-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  margin-left: -8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: inherit;
+}
+.overview-title:hover { background: #f2ede2; }
+.overview-title .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--board-color); }
+
+.overview-columns {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.overview-columns .column { flex: 0 0 240px; background: rgba(255, 255, 255, .5); }
+
+.column.readonly .column-head h3 { cursor: default; }
+.note.readonly { cursor: default; }
+.note.readonly .note-text.empty::before { content: "(leer)"; }
+
+/* ---------------------------- Board-Dialog ------------------------------ */
+
+.board-dialog {
+  width: min(360px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .22);
+}
+.board-dialog::backdrop { background: rgba(0, 0, 0, .35); }
+.board-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border-top: 8px solid var(--preview, var(--note-yellow));
+  border-radius: 13px 13px 0 0;
+}
+.board-dialog h2 { margin: 0 0 4px; font-size: 17px; }
+.board-dialog label { font-size: 13px; color: var(--muted); }
+.hint-inline { font-size: 12px; }
+.board-dialog input {
+  font: inherit;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+}
+.board-dialog .swatches { gap: 8px; margin: 2px 0 6px; }
+.board-dialog .swatch { width: 26px; height: 26px; }
+
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.dialog-actions .submit {
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+}
+
+.board-list .dot-all {
+  background: conic-gradient(
+    var(--note-yellow), var(--note-pink), var(--note-green),
+    var(--note-blue), var(--note-orange), var(--note-purple), var(--note-yellow)
+  );
+}
+.board-list .overview-link { margin-bottom: 4px; }

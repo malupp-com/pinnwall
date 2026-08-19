@@ -56,7 +56,7 @@ data/
   board-<boardId>/
     columns.json               [{ id, name, order }]
     notes/
-      note-<uuid>.json         { id, column, color, text, position, createdAt, updatedAt }
+      note-<uuid>.json         { id, column, text, position, createdAt, updatedAt }
 ```
 
 Ein Backup ist ein Kopieren des `data/`-Ordners. Wer Historie will, kann darin
@@ -71,6 +71,7 @@ Alles unter `/api`, JSON, Session-Cookie nötig.
 | POST | `/api/login`, `/api/logout` |
 | GET | `/api/me` |
 | GET, POST | `/api/boards` |
+| GET | `/api/boards/overview` (alle Boards samt Spalten und Notizen) |
 | GET, PATCH, DELETE | `/api/boards/:boardId` |
 | POST | `/api/boards/:boardId/columns` |
 | PATCH, DELETE | `/api/boards/:boardId/columns/:columnId` |
@@ -81,10 +82,13 @@ Eine Spalte lässt sich nur löschen, wenn sie leer ist (sonst `409`).
 
 ## Bedienung
 
+- **Alle Boards**: erster Eintrag in der Sidebar — zeigt jedes Board mit seinen
+  Spalten und Notizen untereinander. Klick auf den Board-Namen springt hinein.
 - Notiz anlegen: `+` in der Spaltenkopfzeile.
 - Text bearbeiten: auf die Notiz klicken; `Cmd/Ctrl+Enter` oder Klick daneben
   speichert, `Esc` verwirft.
-- Farbe: die sechs Punkte unten auf der Notiz.
+- Farbe: gehört zum **Board**, nicht zur einzelnen Notiz. Beim Anlegen wählen
+  oder später über „Bearbeiten" ändern — alle Notizen des Boards ziehen mit.
 - Verschieben: Drag & Drop am Desktop, `⋯` → Zielspalte auf dem Handy
   (HTML5-Drag & Drop funktioniert auf iOS nicht).
 - Spalte umbenennen: auf den Spaltennamen klicken.
