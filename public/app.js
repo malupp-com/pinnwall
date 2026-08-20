@@ -33,12 +33,12 @@ function isDark(color) {
 const LAST_BOARD_KEY = 'pinnwall:lastBoard';
 const OVERVIEW = '__overview__';
 
-// Column width is dragged in the UI and stored per board. The all-boards view
-// belongs to no board, so its width lives in localStorage.
-const OVERVIEW_WIDTH_KEY = 'pinnwall:overviewColumnWidth';
-const DEFAULT_COLUMN_WIDTH = 270;
-const MIN_COLUMN_WIDTH = 180;
-const MAX_COLUMN_WIDTH = 900;
+// How many notes sit next to each other in a column. Chosen in the column
+// header and stored per column; the columns of the all-boards view belong to
+// no single board, so their setting lives in localStorage.
+const OVERVIEW_NOTE_COLUMNS_KEY = 'pinnwall:overviewNoteColumns';
+const DEFAULT_NOTE_COLUMNS = 1;
+const MAX_NOTE_COLUMNS = 5;
 
 const state = {
   boards: [],
@@ -150,12 +150,14 @@ function mergeColumns(overview) {
       const existing = columns.get(key);
       if (existing) {
         existing.order = Math.min(existing.order, column.order);
+        existing.noteColumns = Math.max(existing.noteColumns, column.noteColumns || 1);
         existing.byBoard[board.id] = column.id;
       } else {
         columns.set(key, {
           key,
           name: column.name,
           order: column.order,
+          noteColumns: column.noteColumns || 1,
           byBoard: { [board.id]: column.id },
         });
       }
@@ -213,76 +215,62 @@ function renderSidebar() {
   el.boardList.replaceChildren(overview, ...boards);
 }
 
-/* ---------------------------- Column width ------------------------------ */
+/* --------------------------- Notes per row ------------------------------ */
 
-const clampWidth = (width) =>
-  Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, width)));
+const clampNoteColumns = (count) =>
+  Math.max(1, Math.min(MAX_NOTE_COLUMNS, Math.round(Number(count)) || DEFAULT_NOTE_COLUMNS));
 
-/** The saved width of the current view, or null when it was never dragged. */
-function storedColumnWidth() {
-  const raw = isOverview() ? localStorage.getItem(OVERVIEW_WIDTH_KEY) : currentBoard()?.columnWidth;
-  const width = Number(raw);
-  return Number.isFinite(width) && width > 0 ? clampWidth(width) : null;
+/** How many notes this column puts next to each other. */
+function noteColumnsOf(column) {
+  const stored = isOverview()
+    ? localStorage.getItem(`${OVERVIEW_NOTE_COLUMNS_KEY}:${column.key}`)
+    : column.noteColumns;
+  return clampNoteColumns(stored ?? column.noteColumns ?? DEFAULT_NOTE_COLUMNS);
 }
 
-/** Without a saved width the stylesheet keeps its default (also on mobile). */
-function applyColumnWidth(width) {
-  if (width) el.columns.style.setProperty('--column-width', `${width}px`);
-  else el.columns.style.removeProperty('--column-width');
-}
-
-async function saveColumnWidth(width) {
+async function saveNoteColumns(column, count) {
+  column.noteColumns = count;
   if (isOverview()) {
-    localStorage.setItem(OVERVIEW_WIDTH_KEY, String(width));
+    localStorage.setItem(`${OVERVIEW_NOTE_COLUMNS_KEY}:${column.key}`, String(count));
     return;
   }
   const board = currentBoard();
-  if (!board || board.columnWidth === width) return;
-  board.columnWidth = width;
-  await api('PATCH', `/boards/${board.id}`, { columnWidth: width });
+  if (!board) return;
+  await api('PATCH', `/boards/${board.id}/columns/${column.id}`, { noteColumns: count });
 }
 
-/** Drag handle on the right edge - one width for every column of the view. */
-function attachResizer(wrapper) {
-  const handle = document.createElement('div');
-  handle.className = 'column-resizer';
-  handle.title = 'Drag to change the column width';
-  handle.setAttribute('role', 'separator');
-  handle.setAttribute('aria-label', 'Column width');
+/**
+ * Picker in the column header. The column itself grows with the number of
+ * notes per row - the stylesheet does that math from --note-columns.
+ */
+function renderNoteColumnsPicker(wrapper, column) {
+  const select = document.createElement('select');
+  select.className = 'per-row';
+  select.title = 'How many notes sit next to each other';
+  select.setAttribute('aria-label', 'Notes per row');
 
-  handle.addEventListener('pointerdown', (event) => {
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = wrapper.getBoundingClientRect().width;
-    let width = clampWidth(startWidth);
-    handle.setPointerCapture(event.pointerId);
-    document.body.classList.add('resizing');
+  for (let count = 1; count <= MAX_NOTE_COLUMNS; count += 1) {
+    const option = document.createElement('option');
+    option.value = String(count);
+    option.textContent = `${count}\u00d7`;
+    select.append(option);
+  }
+  select.value = String(noteColumnsOf(column));
+  wrapper.style.setProperty('--note-columns', select.value);
 
-    const move = (moveEvent) => {
-      width = clampWidth(startWidth + moveEvent.clientX - startX);
-      applyColumnWidth(width);
-    };
-    const stop = () => {
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', stop);
-      handle.removeEventListener('pointercancel', stop);
-      document.body.classList.remove('resizing');
-      guard(() => saveColumnWidth(width));
-    };
+  select.addEventListener('change', () => guard(async () => {
+    const count = clampNoteColumns(select.value);
+    wrapper.style.setProperty('--note-columns', String(count));
+    await saveNoteColumns(column, count);
+  }));
 
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', stop);
-    handle.addEventListener('pointercancel', stop);
-  });
-
-  wrapper.append(handle);
+  return select;
 }
 
 /* ------------------------------ Rendering ------------------------------- */
 
 function render() {
   const board = currentBoard();
-  applyColumnWidth(storedColumnWidth());
   el.title.textContent = board ? board.name : 'All boards';
   el.editBoard.hidden = !board;
   el.deleteBoard.hidden = !board;
@@ -339,7 +327,7 @@ function renderColumn(column) {
   const count = document.createElement('span');
   count.className = 'count';
   count.textContent = notes.length || '';
-  head.append(title, count);
+  head.append(title, count, renderNoteColumnsPicker(wrapper, column));
 
   // Creating/renaming/deleting columns and adding notes only works inside a
   // single board - in the all-boards view the target board would be ambiguous.
@@ -386,7 +374,6 @@ function renderColumn(column) {
 
   wrapper.append(head, list);
   attachDropZone(wrapper, list, column.key);
-  attachResizer(wrapper);
   return wrapper;
 }
 
@@ -553,12 +540,23 @@ function placeholder() {
   return node;
 }
 
-/** Index where the placeholder has to sit between the existing cards. */
-function insertionIndex(list, clientY) {
+/**
+ * Index where the placeholder has to sit between the existing cards. With one
+ * note per row the vertical middle decides; in a grid the pointer first picks
+ * the row and then the card within it.
+ */
+function insertionIndex(list, clientX, clientY) {
   const cards = [...list.querySelectorAll('.note:not(.dragging)')];
+  const perRow = getComputedStyle(list).gridTemplateColumns.split(' ').length;
+
   for (let i = 0; i < cards.length; i += 1) {
     const box = cards[i].getBoundingClientRect();
-    if (clientY < box.top + box.height / 2) return i;
+    if (perRow < 2) {
+      if (clientY < box.top + box.height / 2) return i;
+    } else {
+      if (clientY < box.top) return i;
+      if (clientY <= box.bottom && clientX < box.left + box.width / 2) return i;
+    }
   }
   return cards.length;
 }
@@ -570,7 +568,7 @@ function attachDropZone(columnEl, list, columnId) {
     event.dataTransfer.dropEffect = 'move';
     columnEl.classList.add('drop-target');
 
-    const index = insertionIndex(list, event.clientY);
+    const index = insertionIndex(list, event.clientX, event.clientY);
     const cards = [...list.querySelectorAll('.note:not(.dragging)')];
     const marker = placeholder();
     if (index >= cards.length) list.append(marker);
@@ -587,7 +585,7 @@ function attachDropZone(columnEl, list, columnId) {
     columnEl.classList.remove('drop-target');
 
     // insertionIndex only counts .note elements, so the placeholder does not interfere.
-    const position = insertionIndex(list, event.clientY);
+    const position = insertionIndex(list, event.clientX, event.clientY);
     const noteId = dragged.id;
     document.querySelector('.placeholder')?.remove();
     guard(() => moveNote(noteId, columnId, position));
@@ -768,6 +766,8 @@ el.toggleSidebar.addEventListener('click', () => {
 el.backdrop.addEventListener('click', closeSidebar);
 
 /* -------------------------------- Start --------------------------------- */
+
+localStorage.removeItem('pinnwall:overviewColumnWidth'); // dropped setting
 
 guard(async () => {
   await loadBoards();

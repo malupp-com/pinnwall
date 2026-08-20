@@ -25,21 +25,21 @@ function normalizeColor(value, fallback) {
   return HEX_RE.test(value) ? value.toLowerCase() : value;
 }
 
-// Column width in px, dragged in the UI and stored per board.
-export const DEFAULT_COLUMN_WIDTH = 270;
-const MIN_COLUMN_WIDTH = 180;
-const MAX_COLUMN_WIDTH = 900;
+// How many notes sit next to each other in a column - chosen in the UI and
+// stored per column.
+export const DEFAULT_NOTE_COLUMNS = 1;
+const MAX_NOTE_COLUMNS = 5;
 
-function normalizeWidth(value, fallback) {
-  const width = Math.round(Number(value));
-  if (!Number.isFinite(width)) return fallback;
-  return Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, width));
+function normalizeNoteColumns(value, fallback) {
+  const count = Math.round(Number(value));
+  if (!Number.isFinite(count)) return fallback;
+  return Math.max(1, Math.min(MAX_NOTE_COLUMNS, count));
 }
 
 const DEFAULT_COLUMNS = [
-  { id: 'todo', name: 'To do', order: 0 },
-  { id: 'doing', name: 'In progress', order: 1 },
-  { id: 'done', name: 'Done', order: 2 },
+  { id: 'todo', name: 'To do', order: 0, noteColumns: DEFAULT_NOTE_COLUMNS },
+  { id: 'doing', name: 'In progress', order: 1, noteColumns: DEFAULT_NOTE_COLUMNS },
+  { id: 'done', name: 'Done', order: 2, noteColumns: DEFAULT_NOTE_COLUMNS },
 ];
 
 /** Error carrying an HTTP status so routes only have to rethrow. */
@@ -121,7 +121,6 @@ export async function createBoard({ name, color }) {
     id: randomUUID(),
     name: String(name || 'New board').slice(0, 100),
     color: normalizeColor(color, 'yellow'),
-    columnWidth: DEFAULT_COLUMN_WIDTH,
     order: boards.length,
     createdAt: new Date().toISOString(),
   };
@@ -140,9 +139,6 @@ export async function updateBoard(boardId, patch) {
 
   if (patch.name !== undefined) board.name = String(patch.name).slice(0, 100);
   if (patch.color !== undefined && isColor(patch.color)) board.color = normalizeColor(patch.color, board.color);
-  if (patch.columnWidth !== undefined) {
-    board.columnWidth = normalizeWidth(patch.columnWidth, board.columnWidth ?? DEFAULT_COLUMN_WIDTH);
-  }
   await saveBoards(boards);
   return board;
 }
@@ -176,6 +172,7 @@ export async function createColumn(boardId, { name }) {
     id: randomUUID(),
     name: String(name || 'New column').slice(0, 60),
     order: columns.length,
+    noteColumns: DEFAULT_NOTE_COLUMNS,
   };
   columns.push(column);
   await saveColumns(boardId, columns);
@@ -189,6 +186,9 @@ export async function updateColumn(boardId, columnId, patch) {
   if (!column) throw new HttpError(404, 'Column not found');
 
   if (patch.name !== undefined) column.name = String(patch.name).slice(0, 60);
+  if (patch.noteColumns !== undefined) {
+    column.noteColumns = normalizeNoteColumns(patch.noteColumns, column.noteColumns ?? DEFAULT_NOTE_COLUMNS);
+  }
 
   if (patch.order !== undefined) {
     const target = Math.max(0, Math.min(columns.length - 1, Number(patch.order) || 0));

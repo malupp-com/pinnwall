@@ -66,9 +66,9 @@ Deleting the volume (or changing `SESSION_SECRET`) signs every device out.
 
 ```
 data/
-  boards.json                  [{ id, name, color, columnWidth, order, createdAt }]
+  boards.json                  [{ id, name, color, order, createdAt }]
   board-<boardId>/
-    columns.json               [{ id, name, order }]
+    columns.json               [{ id, name, order, noteColumns }]
     notes/
       note-<uuid>.json         { id, column, text, position, createdAt, updatedAt }
 ```
@@ -113,9 +113,12 @@ A column can only be deleted while it is empty (otherwise `409`).
 - Move: drag & drop on desktop, `⋯` → target column on mobile (HTML5 drag &
   drop does not work on iOS).
 - Rename a column: click its name.
-- Column width: drag the right edge of a column. The width applies to every
-  column of the board and is stored with it (180-900 px); the all-boards view
-  keeps its own width in the browser's localStorage.
+- Notes per row: the `1×` … `5×` picker in the column header lays the notes of
+  that column out next to each other instead of below one another; the column
+  grows with it. The setting is stored per column in `columns.json`. In the
+  all-boards view a merged column starts with the widest layout of its boards
+  and changes are kept in the browser's localStorage (its columns belong to
+  several boards at once).
 
 ## License
 

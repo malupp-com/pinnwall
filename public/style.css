@@ -144,7 +144,9 @@ button { font: inherit; cursor: pointer; }
   display: flex;
   flex-direction: column;
   gap: 10px;
-  flex: 0 0 var(--column-width, 270px);
+  /* One note is 244px wide; the column grows with the notes per row. */
+  flex: 0 0 auto;
+  width: calc(var(--note-columns, 1) * 244px + (var(--note-columns, 1) - 1) * 10px + 26px);
   max-height: 100%;
   padding: 12px;
   background: rgba(255, 253, 248, .72);
@@ -157,8 +159,9 @@ button { font: inherit; cursor: pointer; }
 .column-head h3.editable { cursor: text; }
 .column-head .count { color: var(--muted); font-size: 12px; }
 .column-notes {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(var(--note-columns, 1), minmax(0, 1fr));
+  align-content: start;
   gap: 10px;
   min-height: 24px;
   overflow-x: hidden;   /* the slight card rotation would cause scrollbars */
@@ -167,32 +170,18 @@ button { font: inherit; cursor: pointer; }
   margin: -3px;
 }
 
-/* Drag handle for the column width, sitting in the gap to the next column. */
-.column-resizer {
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  right: -9px;
-  width: 14px;
-  cursor: col-resize;
-  touch-action: none;
+/* Notes-per-row picker in the column header. */
+.per-row {
+  font: inherit;
+  font-size: 12px;
+  padding: 1px 3px;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
 }
-.column-resizer::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 6px;
-  width: 2px;
-  border-radius: 2px;
-  background: transparent;
-  transition: background .12s;
-}
-.column-resizer:hover::before,
-body.resizing .column-resizer::before { background: #b3aa98; }
-
-/* While dragging the whole page keeps the resize cursor and selects nothing. */
-body.resizing { cursor: col-resize; user-select: none; }
+.per-row:hover, .per-row:focus { border-color: var(--line); background: #fff; }
 
 .add-column { flex: 0 0 200px; }
 
@@ -331,7 +320,8 @@ body.resizing { cursor: col-resize; user-select: none; }
   }
   .sidebar.open { transform: none; }
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .3); z-index: 30; }
-  .column { flex-basis: var(--column-width, 82vw); }
+  /* A single note per row keeps filling the screen; more of them scroll. */
+  .column { width: max(82vw, calc(var(--note-columns, 1) * 244px + (var(--note-columns, 1) - 1) * 10px + 26px)); }
 }
 
 /* ----------------------------- Board dialog ----------------------------- */
