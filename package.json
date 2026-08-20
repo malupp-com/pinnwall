@@ -7,9 +7,9 @@
   "author": "Malupp GmbH",
   "repository": {
     "type": "git",
-    "url": "https://github.com/malupp/pinnwall.git"
+    "url": "git+ssh://git@github.com/malupp-com/pinnwall.git"
   },
-  "homepage": "https://github.com/malupp/pinnwall#readme",
+  "homepage": "https://github.com/malupp-com/pinnwall#readme",
   "keywords": [
     "kanban",
     "sticky-notes",
