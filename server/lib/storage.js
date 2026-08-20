@@ -25,6 +25,17 @@ function normalizeColor(value, fallback) {
   return HEX_RE.test(value) ? value.toLowerCase() : value;
 }
 
+// Column width in px, dragged in the UI and stored per board.
+export const DEFAULT_COLUMN_WIDTH = 270;
+const MIN_COLUMN_WIDTH = 180;
+const MAX_COLUMN_WIDTH = 900;
+
+function normalizeWidth(value, fallback) {
+  const width = Math.round(Number(value));
+  if (!Number.isFinite(width)) return fallback;
+  return Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, width));
+}
+
 const DEFAULT_COLUMNS = [
   { id: 'todo', name: 'To do', order: 0 },
   { id: 'doing', name: 'In progress', order: 1 },
@@ -110,6 +121,7 @@ export async function createBoard({ name, color }) {
     id: randomUUID(),
     name: String(name || 'New board').slice(0, 100),
     color: normalizeColor(color, 'yellow'),
+    columnWidth: DEFAULT_COLUMN_WIDTH,
     order: boards.length,
     createdAt: new Date().toISOString(),
   };
@@ -128,6 +140,9 @@ export async function updateBoard(boardId, patch) {
 
   if (patch.name !== undefined) board.name = String(patch.name).slice(0, 100);
   if (patch.color !== undefined && isColor(patch.color)) board.color = normalizeColor(patch.color, board.color);
+  if (patch.columnWidth !== undefined) {
+    board.columnWidth = normalizeWidth(patch.columnWidth, board.columnWidth ?? DEFAULT_COLUMN_WIDTH);
+  }
   await saveBoards(boards);
   return board;
 }

@@ -33,6 +33,13 @@ function isDark(color) {
 const LAST_BOARD_KEY = 'pinnwall:lastBoard';
 const OVERVIEW = '__overview__';
 
+// Column width is dragged in the UI and stored per board. The all-boards view
+// belongs to no board, so its width lives in localStorage.
+const OVERVIEW_WIDTH_KEY = 'pinnwall:overviewColumnWidth';
+const DEFAULT_COLUMN_WIDTH = 270;
+const MIN_COLUMN_WIDTH = 180;
+const MAX_COLUMN_WIDTH = 900;
+
 const state = {
   boards: [],
   view: OVERVIEW,   // OVERVIEW or a boardId
@@ -206,10 +213,76 @@ function renderSidebar() {
   el.boardList.replaceChildren(overview, ...boards);
 }
 
+/* ---------------------------- Column width ------------------------------ */
+
+const clampWidth = (width) =>
+  Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, width)));
+
+/** The saved width of the current view, or null when it was never dragged. */
+function storedColumnWidth() {
+  const raw = isOverview() ? localStorage.getItem(OVERVIEW_WIDTH_KEY) : currentBoard()?.columnWidth;
+  const width = Number(raw);
+  return Number.isFinite(width) && width > 0 ? clampWidth(width) : null;
+}
+
+/** Without a saved width the stylesheet keeps its default (also on mobile). */
+function applyColumnWidth(width) {
+  if (width) el.columns.style.setProperty('--column-width', `${width}px`);
+  else el.columns.style.removeProperty('--column-width');
+}
+
+async function saveColumnWidth(width) {
+  if (isOverview()) {
+    localStorage.setItem(OVERVIEW_WIDTH_KEY, String(width));
+    return;
+  }
+  const board = currentBoard();
+  if (!board || board.columnWidth === width) return;
+  board.columnWidth = width;
+  await api('PATCH', `/boards/${board.id}`, { columnWidth: width });
+}
+
+/** Drag handle on the right edge - one width for every column of the view. */
+function attachResizer(wrapper) {
+  const handle = document.createElement('div');
+  handle.className = 'column-resizer';
+  handle.title = 'Drag to change the column width';
+  handle.setAttribute('role', 'separator');
+  handle.setAttribute('aria-label', 'Column width');
+
+  handle.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = wrapper.getBoundingClientRect().width;
+    let width = clampWidth(startWidth);
+    handle.setPointerCapture(event.pointerId);
+    document.body.classList.add('resizing');
+
+    const move = (moveEvent) => {
+      width = clampWidth(startWidth + moveEvent.clientX - startX);
+      applyColumnWidth(width);
+    };
+    const stop = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', stop);
+      handle.removeEventListener('pointercancel', stop);
+      document.body.classList.remove('resizing');
+      guard(() => saveColumnWidth(width));
+    };
+
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', stop);
+    handle.addEventListener('pointercancel', stop);
+  });
+
+  wrapper.append(handle);
+}
+
 /* ------------------------------ Rendering ------------------------------- */
 
 function render() {
   const board = currentBoard();
+  applyColumnWidth(storedColumnWidth());
   el.title.textContent = board ? board.name : 'All boards';
   el.editBoard.hidden = !board;
   el.deleteBoard.hidden = !board;
@@ -313,6 +386,7 @@ function renderColumn(column) {
 
   wrapper.append(head, list);
   attachDropZone(wrapper, list, column.key);
+  attachResizer(wrapper);
   return wrapper;
 }
 

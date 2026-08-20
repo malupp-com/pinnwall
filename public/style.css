@@ -140,10 +140,11 @@ button { font: inherit; cursor: pointer; }
 }
 
 .column {
+  position: relative;   /* anchor for the width drag handle */
   display: flex;
   flex-direction: column;
   gap: 10px;
-  flex: 0 0 270px;
+  flex: 0 0 var(--column-width, 270px);
   max-height: 100%;
   padding: 12px;
   background: rgba(255, 253, 248, .72);
@@ -165,6 +166,33 @@ button { font: inherit; cursor: pointer; }
   padding: 3px;         /* room for shadow and rotation */
   margin: -3px;
 }
+
+/* Drag handle for the column width, sitting in the gap to the next column. */
+.column-resizer {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  right: -9px;
+  width: 14px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.column-resizer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background .12s;
+}
+.column-resizer:hover::before,
+body.resizing .column-resizer::before { background: #b3aa98; }
+
+/* While dragging the whole page keeps the resize cursor and selects nothing. */
+body.resizing { cursor: col-resize; user-select: none; }
 
 .add-column { flex: 0 0 200px; }
 
@@ -303,7 +331,7 @@ button { font: inherit; cursor: pointer; }
   }
   .sidebar.open { transform: none; }
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .3); z-index: 30; }
-  .column { flex-basis: 82vw; }
+  .column { flex-basis: var(--column-width, 82vw); }
 }
 
 /* ----------------------------- Board dialog ----------------------------- */

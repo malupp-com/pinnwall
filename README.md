@@ -66,7 +66,7 @@ Deleting the volume (or changing `SESSION_SECRET`) signs every device out.
 
 ```
 data/
-  boards.json                  [{ id, name, color, order, createdAt }]
+  boards.json                  [{ id, name, color, columnWidth, order, createdAt }]
   board-<boardId>/
     columns.json               [{ id, name, order }]
     notes/
@@ -113,6 +113,9 @@ A column can only be deleted while it is empty (otherwise `409`).
 - Move: drag & drop on desktop, `⋯` → target column on mobile (HTML5 drag &
   drop does not work on iOS).
 - Rename a column: click its name.
+- Column width: drag the right edge of a column. The width applies to every
+  column of the board and is stored with it (180-900 px); the all-boards view
+  keeps its own width in the browser's localStorage.
 
 ## License
 
