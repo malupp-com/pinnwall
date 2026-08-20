@@ -1,10 +1,12 @@
 :root {
-  --note-yellow: #fef3c7;
-  --note-pink:   #fbcfe8;
-  --note-green:  #d9f99d;
-  --note-blue:   #bfdbfe;
-  --note-orange: #fed7aa;
-  --note-purple: #e9d5ff;
+  --note-yellow: #ffd84a;
+  --note-orange: #ff9f45;
+  --note-red:    #ff7d6d;
+  --note-pink:   #ff8ec4;
+  --note-purple: #bd8cf5;
+  --note-blue:   #6fb2ff;
+  --note-teal:   #45d3bd;
+  --note-green:  #a3e05a;
 
   --bg: #f1ede4;
   --panel: #fffdf8;
@@ -57,7 +59,7 @@ button { font: inherit; cursor: pointer; }
   gap: 10px;
   width: min(340px, 100%);
   padding: 26px;
-  background: var(--note-yellow);
+  background: color-mix(in srgb, var(--note-yellow) 45%, #fff);
   border-radius: 3px;
   box-shadow: var(--shadow);
   transform: rotate(-1.2deg);
@@ -182,12 +184,14 @@ button { font: inherit; cursor: pointer; }
 .note.dragging { opacity: .4; }
 .note.editing { cursor: default; transform: none; }
 
-.note-yellow { background: var(--note-yellow); }
-.note-pink   { background: var(--note-pink); }
-.note-green  { background: var(--note-green); }
-.note-blue   { background: var(--note-blue); }
-.note-orange { background: var(--note-orange); }
-.note-purple { background: var(--note-purple); }
+
+/* Eigene, dunkle Board-Farbe: Schrift und Chrome der Notiz aufhellen. */
+.note-on-dark { color: #fff; }
+.note-on-dark .note-text.empty::before,
+.note-on-dark .note-board { color: rgba(255, 255, 255, .6); }
+.note-on-dark .icon-btn { background: rgba(255, 255, 255, .18); color: rgba(255, 255, 255, .9); }
+.note-on-dark .icon-btn:hover { background: rgba(255, 255, 255, .3); }
+.note-on-dark textarea { background: rgba(0, 0, 0, .25); color: #fff; border-color: rgba(255, 255, 255, .3); }
 
 .note-text { white-space: pre-wrap; min-height: 20px; }
 .note-text.empty::before { content: "Leer — klicken zum Schreiben"; color: rgba(0, 0, 0, .35); }
@@ -333,8 +337,30 @@ button { font: inherit; cursor: pointer; }
   background: #fff;
   color: inherit;
 }
-.board-dialog .swatches { gap: 8px; margin: 2px 0 6px; }
+.board-dialog .swatches { gap: 8px; margin: 2px 0 6px; flex-wrap: wrap; }
 .board-dialog .swatch { width: 26px; height: 26px; }
+
+/* Eigene Farbe: das native Color-Input steckt unsichtbar im Swatch. */
+.swatch-custom { position: relative; overflow: hidden; }
+.swatch-custom input[type="color"] {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0;
+  cursor: pointer;
+}
+.swatch-custom .pen {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 12px;
+  pointer-events: none;
+}
 
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .dialog-actions .submit {
@@ -358,8 +384,9 @@ button { font: inherit; cursor: pointer; }
 
 .board-list .dot-all {
   background: conic-gradient(
-    var(--note-yellow), var(--note-pink), var(--note-green),
-    var(--note-blue), var(--note-orange), var(--note-purple), var(--note-yellow)
+    var(--note-yellow), var(--note-orange), var(--note-red), var(--note-pink),
+    var(--note-purple), var(--note-blue), var(--note-teal), var(--note-green),
+    var(--note-yellow)
   );
 }
 .board-list .overview-link { margin-bottom: 4px; }

@@ -11,7 +11,19 @@ export const DATA_DIR = process.env.DATA_DIR
 const BOARDS_FILE = path.join(DATA_DIR, 'boards.json');
 const ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
-export const COLORS = ['yellow', 'pink', 'green', 'blue', 'orange', 'purple'];
+export const COLORS = ['yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'teal', 'green'];
+
+// Boards duerfen entweder einen Namen aus COLORS oder einen eigenen Hex-Wert tragen.
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function isColor(value) {
+  return typeof value === 'string' && (COLORS.includes(value) || HEX_RE.test(value));
+}
+
+function normalizeColor(value, fallback) {
+  if (!isColor(value)) return fallback;
+  return HEX_RE.test(value) ? value.toLowerCase() : value;
+}
 
 const DEFAULT_COLUMNS = [
   { id: 'todo', name: 'To-do', order: 0 },
@@ -97,7 +109,7 @@ export async function createBoard({ name, color }) {
   const board = {
     id: randomUUID(),
     name: String(name || 'Neues Board').slice(0, 100),
-    color: COLORS.includes(color) ? color : 'yellow',
+    color: normalizeColor(color, 'yellow'),
     order: boards.length,
     createdAt: new Date().toISOString(),
   };
@@ -115,7 +127,7 @@ export async function updateBoard(boardId, patch) {
   if (!board) throw new HttpError(404, 'Board nicht gefunden');
 
   if (patch.name !== undefined) board.name = String(patch.name).slice(0, 100);
-  if (patch.color !== undefined && COLORS.includes(patch.color)) board.color = patch.color;
+  if (patch.color !== undefined && isColor(patch.color)) board.color = normalizeColor(patch.color, board.color);
   await saveBoards(boards);
   return board;
 }

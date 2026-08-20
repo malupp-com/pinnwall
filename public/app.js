@@ -1,9 +1,35 @@
 'use strict';
 
-const COLORS = ['yellow', 'pink', 'green', 'blue', 'orange', 'purple'];
-const COLOR_LABELS = {
-  yellow: 'Gelb', pink: 'Pink', green: 'Grün', blue: 'Blau', orange: 'Orange', purple: 'Lila',
+const PALETTE = {
+  yellow: '#ffd84a',
+  orange: '#ff9f45',
+  red:    '#ff7d6d',
+  pink:   '#ff8ec4',
+  purple: '#bd8cf5',
+  blue:   '#6fb2ff',
+  teal:   '#45d3bd',
+  green:  '#a3e05a',
 };
+const COLORS = Object.keys(PALETTE);
+const COLOR_LABELS = {
+  yellow: 'Gelb', orange: 'Orange', red: 'Rot', pink: 'Pink',
+  purple: 'Lila', blue: 'Blau', teal: 'Türkis', green: 'Grün',
+};
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+/** Board-Farbe ist entweder ein Palettenname oder ein eigener Hex-Wert. */
+function colorValue(color) {
+  if (HEX_RE.test(color || '')) return color;
+  return PALETTE[color] || PALETTE.yellow;
+}
+
+/** Eigene Farben duerfen dunkel sein - dann braucht die Notiz helle Schrift. */
+function isDark(color) {
+  const hex = colorValue(color).slice(1);
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const lin = (c) => (c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+  return .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b) < .38;
+}
 const LAST_BOARD_KEY = 'postit:lastBoard';
 const OVERVIEW = '__overview__';
 
@@ -163,7 +189,7 @@ function renderSidebar() {
 
     const dot = document.createElement('span');
     dot.className = 'dot';
-    dot.style.background = `var(--note-${board.color})`;
+    dot.style.background = colorValue(board.color);
 
     const name = document.createElement('span');
     name.className = 'name';
@@ -293,7 +319,8 @@ function renderColumn(column) {
 /** Die Farbe kommt immer vom Board, nicht von der Notiz. */
 function renderNote(note) {
   const card = document.createElement('article');
-  card.className = `note note-${note.color}`;
+  card.className = isDark(note.color) ? 'note note-on-dark' : 'note';
+  card.style.background = colorValue(note.color);
   card.dataset.noteId = note.id;
   card.draggable = true;
 
@@ -542,23 +569,49 @@ function boardDialog({ heading, name = '', color = COLORS[0], submit = 'Speicher
 
   let picked = color;
   const swatches = el.dialog.querySelector('.swatches');
-  swatches.replaceChildren(...COLORS.map((c) => {
+
+  // Eigene Farbe: nativer Color-Picker, liegt unsichtbar ueber dem letzten Swatch.
+  const custom = document.createElement('span');
+  custom.className = 'swatch swatch-custom';
+  custom.title = 'Eigene Farbe';
+  const pen = document.createElement('span');
+  pen.className = 'pen';
+  pen.textContent = '🎨';
+  const picker = document.createElement('input');
+  picker.type = 'color';
+  picker.setAttribute('aria-label', 'Eigene Farbe');
+  custom.append(pen, picker);
+
+  const buttons = COLORS.map((c) => {
     const swatch = document.createElement('button');
     swatch.type = 'button';
     swatch.className = 'swatch';
-    swatch.style.background = `var(--note-${c})`;
+    swatch.dataset.color = c;
+    swatch.style.background = PALETTE[c];
     swatch.title = COLOR_LABELS[c];
-    swatch.setAttribute('aria-pressed', String(c === picked));
-    swatch.addEventListener('click', () => {
-      picked = c;
-      swatches.querySelectorAll('.swatch').forEach((s, i) => {
-        s.setAttribute('aria-pressed', String(COLORS[i] === picked));
-      });
-      el.dialog.style.setProperty('--preview', `var(--note-${picked})`);
-    });
+    swatch.addEventListener('click', () => setPicked(c));
     return swatch;
-  }));
-  el.dialog.style.setProperty('--preview', `var(--note-${picked})`);
+  });
+  swatches.replaceChildren(...buttons, custom);
+
+  function setPicked(next) {
+    picked = next;
+    const isCustom = HEX_RE.test(picked);
+    buttons.forEach((s) => s.setAttribute('aria-pressed', String(s.dataset.color === picked)));
+    custom.setAttribute('aria-pressed', String(isCustom));
+    if (isCustom) {
+      custom.style.background = picked;
+      pen.textContent = '';
+    } else {
+      custom.style.background = '';
+      pen.textContent = '🎨';
+    }
+    picker.value = colorValue(picked);
+    el.dialog.style.setProperty('--preview', colorValue(picked));
+  }
+
+  picker.addEventListener('input', () => setPicked(picker.value.toLowerCase()));
+  setPicked(picked);
 
   el.dialog.querySelector('#dialog-cancel').onclick = () => el.dialog.close();
   el.dialog.showModal();
