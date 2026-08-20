@@ -1,6 +1,6 @@
-# 📌 Post-it Board
+# 📌 Pinnwall
 
-Self-hosted post-it / kanban board. One user, many boards, no database —
+Self-hosted sticky-note board. One user, many boards, no database —
 everything is stored as JSON on the file system.
 
 - Boards with freely named columns, drag & drop between them

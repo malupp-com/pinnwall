@@ -30,7 +30,7 @@ function isDark(color) {
   const lin = (c) => (c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
   return .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b) < .38;
 }
-const LAST_BOARD_KEY = 'postit:lastBoard';
+const LAST_BOARD_KEY = 'pinnwall:lastBoard';
 const OVERVIEW = '__overview__';
 
 const state = {

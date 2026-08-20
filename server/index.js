@@ -52,5 +52,5 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Post-it board running on http://localhost:${PORT}`);
+  console.log(`Pinnwall running on http://localhost:${PORT}`);
 });

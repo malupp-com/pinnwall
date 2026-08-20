@@ -1,5 +1,5 @@
 services:
-  postit-board:
+  pinnwall:
     build: .
     restart: unless-stopped
     ports:
