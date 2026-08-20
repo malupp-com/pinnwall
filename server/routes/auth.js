@@ -20,12 +20,12 @@ router.post('/login', (req, res) => {
     const minutes = Math.ceil(lockedMs / 60000);
     return res
       .status(429)
-      .json({ error: `Zu viele Fehlversuche. Bitte in ${minutes} Minuten erneut versuchen.` });
+      .json({ error: `Too many failed attempts. Please try again in ${minutes} minutes.` });
   }
 
   if (!checkPassword(req.body?.password)) {
     recordLoginFailure(ip);
-    return res.status(401).json({ error: 'Falsches Passwort' });
+    return res.status(401).json({ error: 'Wrong password' });
   }
 
   clearLoginFailures(ip);

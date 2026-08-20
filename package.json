@@ -1,9 +1,25 @@
 {
   "name": "postit-board",
   "version": "1.0.0",
-  "private": true,
   "type": "module",
-  "description": "Selbstgehostetes Post-it-/Kanban-Board ohne Datenbank",
+  "description": "Self-hosted post-it / kanban board without a database",
+  "license": "MIT",
+  "author": "Malupp GmbH",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/malupp/postit-board.git"
+  },
+  "homepage": "https://github.com/malupp/postit-board#readme",
+  "keywords": [
+    "kanban",
+    "post-it",
+    "self-hosted",
+    "notes",
+    "board",
+    "express",
+    "docker",
+    "coolify"
+  ],
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",

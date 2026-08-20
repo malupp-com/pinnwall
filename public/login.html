@@ -1,18 +1,18 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Post-it-Board — Login</title>
+  <title>Post-it Board — Sign in</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>📌</text></svg>">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body class="login-page">
   <form class="login-card note-yellow" id="login-form">
-    <h1>📌 Post-it-Board</h1>
-    <label for="password">Passwort</label>
+    <h1>📌 Post-it Board</h1>
+    <label for="password">Password</label>
     <input type="password" id="password" name="password" autocomplete="current-password" autofocus required>
-    <button type="submit">Anmelden</button>
+    <button type="submit">Sign in</button>
     <p class="error" id="error" role="alert" hidden></p>
   </form>
 
@@ -37,10 +37,10 @@
           return;
         }
         const data = await res.json().catch(() => ({}));
-        error.textContent = data.error || 'Anmeldung fehlgeschlagen';
+        error.textContent = data.error || 'Sign-in failed';
         error.hidden = false;
       } catch {
-        error.textContent = 'Server nicht erreichbar';
+        error.textContent = 'Server unreachable';
         error.hidden = false;
       } finally {
         button.disabled = false;

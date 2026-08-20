@@ -5,9 +5,9 @@ services:
     ports:
       - "3000:3000"
     environment:
-      # Pflicht - ohne APP_PASSWORD startet der Container nicht.
-      APP_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD muss gesetzt sein (z.B. in .env)}
-      # Optional: sonst wird beim ersten Start data/.session-secret erzeugt.
+      # Required - the container refuses to start without APP_PASSWORD.
+      APP_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD must be set (e.g. in .env)}
+      # Optional: otherwise data/.session-secret is generated on first start.
       SESSION_SECRET: ${SESSION_SECRET:-}
       NODE_ENV: production
     volumes:

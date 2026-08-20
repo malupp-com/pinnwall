@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Post-it-Board</title>
+  <title>Post-it Board</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>📌</text></svg>">
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -12,19 +12,19 @@
     <aside class="sidebar" id="sidebar">
       <h1>📌 Boards</h1>
       <nav class="board-list" id="board-list"></nav>
-      <button class="ghost" id="new-board">+ Neues Board</button>
+      <button class="ghost" id="new-board">+ New board</button>
       <div class="sidebar-footer">
-        <button class="ghost small" id="logout">Abmelden</button>
+        <button class="ghost small" id="logout">Sign out</button>
       </div>
     </aside>
 
     <main class="board" id="board">
       <header class="board-header">
-        <button class="ghost small only-mobile" id="toggle-sidebar" aria-label="Boards anzeigen">☰</button>
+        <button class="ghost small only-mobile" id="toggle-sidebar" aria-label="Show boards">☰</button>
         <h2 id="board-title">—</h2>
         <div class="spacer"></div>
-        <button class="ghost small" id="edit-board" hidden>Bearbeiten</button>
-        <button class="ghost small danger" id="delete-board" hidden>Board löschen</button>
+        <button class="ghost small" id="edit-board" hidden>Edit</button>
+        <button class="ghost small danger" id="delete-board" hidden>Delete board</button>
       </header>
       <div class="columns" id="columns"></div>
     </main>
@@ -32,14 +32,14 @@
 
   <dialog class="board-dialog" id="board-dialog">
     <form method="dialog">
-      <h2>Neues Board</h2>
+      <h2>New board</h2>
       <label for="board-name">Name</label>
       <input id="board-name" name="name" maxlength="100" required autocomplete="off">
-      <label>Farbe <span class="hint-inline">— gilt für alle Notizen des Boards</span></label>
+      <label>Color <span class="hint-inline">— applies to every note on the board</span></label>
       <div class="swatches"></div>
       <div class="dialog-actions">
-        <button type="button" class="ghost" value="cancel" id="dialog-cancel">Abbrechen</button>
-        <button type="submit" class="submit">Speichern</button>
+        <button type="button" class="ghost" value="cancel" id="dialog-cancel">Cancel</button>
+        <button type="submit" class="submit">Save</button>
       </div>
     </form>
   </dialog>

@@ -12,18 +12,18 @@ const PALETTE = {
 };
 const COLORS = Object.keys(PALETTE);
 const COLOR_LABELS = {
-  yellow: 'Gelb', orange: 'Orange', red: 'Rot', pink: 'Pink',
-  purple: 'Lila', blue: 'Blau', teal: 'Türkis', green: 'Grün',
+  yellow: 'Yellow', orange: 'Orange', red: 'Red', pink: 'Pink',
+  purple: 'Purple', blue: 'Blue', teal: 'Teal', green: 'Green',
 };
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
-/** Board-Farbe ist entweder ein Palettenname oder ein eigener Hex-Wert. */
+/** A board color is either a palette name or a custom hex value. */
 function colorValue(color) {
   if (HEX_RE.test(color || '')) return color;
   return PALETTE[color] || PALETTE.yellow;
 }
 
-/** Eigene Farben duerfen dunkel sein - dann braucht die Notiz helle Schrift. */
+/** Custom colors may be dark - the note then needs light text. */
 function isDark(color) {
   const hex = colorValue(color).slice(1);
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -35,7 +35,7 @@ const OVERVIEW = '__overview__';
 
 const state = {
   boards: [],
-  view: OVERVIEW,   // OVERVIEW oder eine boardId
+  view: OVERVIEW,   // OVERVIEW or a boardId
   columns: [],
   notes: [],
   overview: [],
@@ -69,11 +69,11 @@ async function api(method, path, body) {
 
   if (res.status === 401) {
     window.location.href = '/login.html';
-    throw new Error('Nicht eingeloggt');
+    throw new Error('Not signed in');
   }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || `Fehler ${res.status}`);
+    throw new Error(data.error || `Error ${res.status}`);
   }
   return res.status === 204 ? null : res.json();
 }
@@ -86,7 +86,7 @@ function toast(message) {
   toastTimer = setTimeout(() => { el.toast.hidden = true; }, 3000);
 }
 
-/** Alles, was schiefgehen kann, landet hier: Meldung zeigen + Ansicht neu laden. */
+/** Everything that can go wrong ends up here: show a message + reload the view. */
 async function guard(fn) {
   try {
     await fn();
@@ -96,7 +96,7 @@ async function guard(fn) {
   }
 }
 
-/* ------------------------------- Laden ---------------------------------- */
+/* ------------------------------- Loading -------------------------------- */
 
 async function loadBoards() {
   state.boards = await api('GET', '/boards');
@@ -126,8 +126,8 @@ async function show(view) {
 const isOverview = () => state.view === OVERVIEW;
 
 /**
- * Alle Boards in EIN Board zusammenfuehren: Spalten mit gleichem Namen werden
- * zu einer Spalte, jede Notiz behaelt ihr Board (Farbe + Ziel beim Verschieben).
+ * Merge all boards into ONE board: columns sharing a name become a single
+ * column, every note keeps its board (color + target when moving).
  */
 function mergeColumns(overview) {
   const columns = new Map(); // key -> { key, name, order, byBoard }
@@ -177,7 +177,7 @@ function renderSidebar() {
   const overview = document.createElement('button');
   overview.className = 'overview-link';
   overview.setAttribute('aria-current', String(state.view === OVERVIEW));
-  overview.innerHTML = '<span class="dot dot-all"></span><span class="name">Alle Boards</span>';
+  overview.innerHTML = '<span class="dot dot-all"></span><span class="name">All boards</span>';
   overview.addEventListener('click', () => {
     closeSidebar();
     guard(() => show(OVERVIEW));
@@ -210,14 +210,14 @@ function renderSidebar() {
 
 function render() {
   const board = currentBoard();
-  el.title.textContent = board ? board.name : 'Alle Boards';
+  el.title.textContent = board ? board.name : 'All boards';
   el.editBoard.hidden = !board;
   el.deleteBoard.hidden = !board;
 
   if (!state.columns.length) {
     el.columns.replaceChildren(hint(state.boards.length
-      ? 'Dieses Board hat keine Spalten.'
-      : 'Noch kein Board. Links auf „+ Neues Board" klicken.'));
+      ? 'This board has no columns.'
+      : 'No board yet. Click "+ New board" on the left.'));
     return;
   }
 
@@ -229,9 +229,9 @@ function render() {
 
   const addColumn = document.createElement('button');
   addColumn.className = 'ghost add-column';
-  addColumn.textContent = '+ Neue Spalte';
+  addColumn.textContent = '+ New column';
   addColumn.addEventListener('click', () => guard(async () => {
-    const name = prompt('Name der Spalte:');
+    const name = prompt('Column name:');
     if (!name) return;
     await api('POST', `/boards/${board.id}/columns`, { name });
     await show(board.id);
@@ -268,13 +268,13 @@ function renderColumn(column) {
   count.textContent = notes.length || '';
   head.append(title, count);
 
-  // Spalten anlegen/umbenennen/loeschen und neue Notizen gibt es nur im einzelnen
-  // Board - in der Alle-Boards-Ansicht waere das Zielboard mehrdeutig.
+  // Creating/renaming/deleting columns and adding notes only works inside a
+  // single board - in the all-boards view the target board would be ambiguous.
   if (board) {
-    title.title = 'Klicken zum Umbenennen';
+    title.title = 'Click to rename';
     title.classList.add('editable');
     title.addEventListener('click', () => guard(async () => {
-      const name = prompt('Spalte umbenennen:', column.name);
+      const name = prompt('Rename column:', column.name);
       if (!name || name === column.name) return;
       await api('PATCH', `/boards/${board.id}/columns/${column.id}`, { name });
       await show(board.id);
@@ -283,7 +283,7 @@ function renderColumn(column) {
     const addNote = document.createElement('button');
     addNote.className = 'icon-btn';
     addNote.textContent = '+';
-    addNote.title = 'Notiz hinzufügen';
+    addNote.title = 'Add note';
     addNote.addEventListener('click', () => guard(async () => {
       const created = await api('POST', `/boards/${board.id}/notes`, { column: column.id, text: '' });
       state.notes.push({
@@ -297,9 +297,9 @@ function renderColumn(column) {
     const removeColumn = document.createElement('button');
     removeColumn.className = 'icon-btn';
     removeColumn.textContent = '×';
-    removeColumn.title = 'Spalte löschen';
+    removeColumn.title = 'Delete column';
     removeColumn.addEventListener('click', () => guard(async () => {
-      if (!confirm(`Spalte „${column.name}" löschen?`)) return;
+      if (!confirm(`Delete column "${column.name}"?`)) return;
       await api('DELETE', `/boards/${board.id}/columns/${column.id}`);
       await show(board.id);
     }));
@@ -316,7 +316,7 @@ function renderColumn(column) {
   return wrapper;
 }
 
-/** Die Farbe kommt immer vom Board, nicht von der Notiz. */
+/** The color always comes from the board, never from the note. */
 function renderNote(note) {
   const card = document.createElement('article');
   card.className = isDark(note.color) ? 'note note-on-dark' : 'note';
@@ -324,7 +324,7 @@ function renderNote(note) {
   card.dataset.noteId = note.id;
   card.draggable = true;
 
-  // In der Alle-Boards-Ansicht muss sichtbar sein, wohin eine Notiz gehoert.
+  // In the all-boards view it has to be visible which board a note belongs to.
   if (isOverview()) {
     const badge = document.createElement('div');
     badge.className = 'note-board';
@@ -347,7 +347,7 @@ function renderNote(note) {
   const move = document.createElement('button');
   move.className = 'icon-btn';
   move.textContent = '⋯';
-  move.title = 'Verschieben';
+  move.title = 'Move';
   move.addEventListener('click', (event) => {
     event.stopPropagation();
     openMoveMenu(card, note);
@@ -356,9 +356,9 @@ function renderNote(note) {
   const remove = document.createElement('button');
   remove.className = 'icon-btn';
   remove.textContent = '🗑';
-  remove.title = 'Löschen';
+  remove.title = 'Delete';
   remove.addEventListener('click', () => guard(async () => {
-    if (note.text && !confirm('Notiz löschen?')) return;
+    if (note.text && !confirm('Delete note?')) return;
     await api('DELETE', `/boards/${note.boardId}/notes/${note.id}`);
     state.notes = state.notes.filter((n) => n.id !== note.id);
     render();
@@ -370,7 +370,7 @@ function renderNote(note) {
   return card;
 }
 
-/* ---------------------------- Text bearbeiten --------------------------- */
+/* ------------------------------ Editing text ---------------------------- */
 
 function startEdit(card, note) {
   if (card.classList.contains('editing')) return;
@@ -413,7 +413,7 @@ function startEdit(card, note) {
   });
 }
 
-/* ----------------------- Verschieben (Menü, Touch) ---------------------- */
+/* ------------------------- Moving (menu, touch) ------------------------- */
 
 function closeMenus() {
   document.querySelectorAll('.menu').forEach((m) => m.remove());
@@ -429,7 +429,7 @@ function openMoveMenu(card, note) {
 
   const label = document.createElement('div');
   label.className = 'menu-label';
-  label.textContent = 'Verschieben nach';
+  label.textContent = 'Move to';
   menu.append(label);
 
   state.columns.forEach((column) => {
@@ -479,7 +479,7 @@ function placeholder() {
   return node;
 }
 
-/** Index, an dem der Platzhalter zwischen den vorhandenen Karten liegen muss. */
+/** Index where the placeholder has to sit between the existing cards. */
 function insertionIndex(list, clientY) {
   const cards = [...list.querySelectorAll('.note:not(.dragging)')];
   for (let i = 0; i < cards.length; i += 1) {
@@ -512,7 +512,7 @@ function attachDropZone(columnEl, list, columnId) {
     event.preventDefault();
     columnEl.classList.remove('drop-target');
 
-    // insertionIndex zaehlt nur .note-Elemente, der Platzhalter stoert dabei nicht.
+    // insertionIndex only counts .note elements, so the placeholder does not interfere.
     const position = insertionIndex(list, event.clientY);
     const noteId = dragged.id;
     document.querySelector('.placeholder')?.remove();
@@ -520,16 +520,16 @@ function attachDropZone(columnEl, list, columnId) {
   });
 }
 
-/** Die Spalten-ID im Board der Notiz - in der Alle-Boards-Ansicht je Board anders. */
+/** The column id inside the note's board - differs per board in the all-boards view. */
 function targetColumnId(column, note) {
   return isOverview() ? column.byBoard[note.boardId] : column.id;
 }
 
 /**
- * `position` ist der Index in der angezeigten Spalte. Der Server kennt aber nur
- * Positionen innerhalb eines Boards, also zaehlen wir nur die Notizen desselben
- * Boards, die davor liegen. Danach Ansicht neu laden - billiger als den
- * gemischten Zustand lokal korrekt nachzuziehen.
+ * `position` is the index within the displayed column. The server only knows
+ * positions inside one board, so we count only the notes of the same board
+ * that come before it. Reloading the view afterwards is cheaper than keeping
+ * the merged state correct locally.
  */
 async function moveNote(noteId, columnKey, position) {
   const note = state.notes.find((n) => n.id === noteId);
@@ -538,7 +538,7 @@ async function moveNote(noteId, columnKey, position) {
 
   const columnId = targetColumnId(column, note);
   if (!columnId) {
-    throw new Error(`Board „${note.boardName}" hat keine Spalte „${column.name}"`);
+    throw new Error(`Board "${note.boardName}" has no column "${column.name}"`);
   }
 
   const before = state.notes
@@ -556,10 +556,10 @@ async function moveNote(noteId, columnKey, position) {
   await show(state.view);
 }
 
-/* --------------------------- Board-Dialog ------------------------------- */
+/* ---------------------------- Board dialog ------------------------------ */
 
-/** Kleiner Modal-Dialog fuer Name + Farbe. Liefert {name, color} oder null. */
-function boardDialog({ heading, name = '', color = COLORS[0], submit = 'Speichern' }) {
+/** Small modal dialog for name + color. Resolves to {name, color} or null. */
+function boardDialog({ heading, name = '', color = COLORS[0], submit = 'Save' }) {
   const form = el.dialog.querySelector('form');
   el.dialog.querySelector('h2').textContent = heading;
   el.dialog.querySelector('.submit').textContent = submit;
@@ -570,16 +570,16 @@ function boardDialog({ heading, name = '', color = COLORS[0], submit = 'Speicher
   let picked = color;
   const swatches = el.dialog.querySelector('.swatches');
 
-  // Eigene Farbe: nativer Color-Picker, liegt unsichtbar ueber dem letzten Swatch.
+  // Custom color: native color picker, sitting invisibly on top of the last swatch.
   const custom = document.createElement('span');
   custom.className = 'swatch swatch-custom';
-  custom.title = 'Eigene Farbe';
+  custom.title = 'Custom color';
   const pen = document.createElement('span');
   pen.className = 'pen';
   pen.textContent = '🎨';
   const picker = document.createElement('input');
   picker.type = 'color';
-  picker.setAttribute('aria-label', 'Eigene Farbe');
+  picker.setAttribute('aria-label', 'Custom color');
   custom.append(pen, picker);
 
   const buttons = COLORS.map((c) => {
@@ -641,9 +641,9 @@ function boardDialog({ heading, name = '', color = COLORS[0], submit = 'Speicher
 
 el.newBoard.addEventListener('click', () => guard(async () => {
   const result = await boardDialog({
-    heading: 'Neues Board',
+    heading: 'New board',
     color: COLORS[state.boards.length % COLORS.length],
-    submit: 'Anlegen',
+    submit: 'Create',
   });
   if (!result) return;
   const board = await api('POST', '/boards', result);
@@ -656,7 +656,7 @@ el.editBoard.addEventListener('click', () => guard(async () => {
   const board = currentBoard();
   if (!board) return;
   const result = await boardDialog({
-    heading: 'Board bearbeiten',
+    heading: 'Edit board',
     name: board.name,
     color: board.color,
   });
@@ -669,7 +669,7 @@ el.editBoard.addEventListener('click', () => guard(async () => {
 el.deleteBoard.addEventListener('click', () => guard(async () => {
   const board = currentBoard();
   if (!board) return;
-  if (!confirm(`Board „${board.name}" mit allen Notizen löschen?`)) return;
+  if (!confirm(`Delete board "${board.name}" and all its notes?`)) return;
   await api('DELETE', `/boards/${board.id}`);
   await loadBoards();
   await show(OVERVIEW);

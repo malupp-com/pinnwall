@@ -13,7 +13,7 @@ const ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export const COLORS = ['yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'teal', 'green'];
 
-// Boards duerfen entweder einen Namen aus COLORS oder einen eigenen Hex-Wert tragen.
+// A board carries either a name from COLORS or its own hex value.
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
 export function isColor(value) {
@@ -26,12 +26,12 @@ function normalizeColor(value, fallback) {
 }
 
 const DEFAULT_COLUMNS = [
-  { id: 'todo', name: 'To-do', order: 0 },
-  { id: 'doing', name: 'In Arbeit', order: 1 },
-  { id: 'done', name: 'Erledigt', order: 2 },
+  { id: 'todo', name: 'To do', order: 0 },
+  { id: 'doing', name: 'In progress', order: 1 },
+  { id: 'done', name: 'Done', order: 2 },
 ];
 
-/** Fehler mit HTTP-Status, damit die Routen nur noch weiterwerfen muessen. */
+/** Error carrying an HTTP status so routes only have to rethrow. */
 export class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -40,17 +40,17 @@ export class HttpError extends Error {
 }
 
 /**
- * IDs landen in Dateipfaden. path.join alleine schuetzt nicht gegen '..',
- * deshalb hier eine harte Whitelist.
+ * IDs end up in file paths. path.join alone does not protect against '..',
+ * hence the strict allow list here.
  */
 export function assertId(id, label = 'id') {
   if (typeof id !== 'string' || !ID_RE.test(id)) {
-    throw new HttpError(400, `Ungueltige ${label}`);
+    throw new HttpError(400, `Invalid ${label}`);
   }
   return id;
 }
 
-/** Schreibt erst in .tmp und benennt dann um - kein halbes JSON bei Absturz. */
+/** Write to .tmp first, then rename - no half-written JSON on a crash. */
 async function writeJson(file, data) {
   const tmp = `${file}.tmp`;
   await fs.writeFile(tmp, JSON.stringify(data, null, 2), 'utf8');
@@ -100,7 +100,7 @@ async function saveBoards(boards) {
 
 export async function getBoard(boardId) {
   const board = (await listBoards()).find((b) => b.id === boardId);
-  if (!board) throw new HttpError(404, 'Board nicht gefunden');
+  if (!board) throw new HttpError(404, 'Board not found');
   return board;
 }
 
@@ -108,7 +108,7 @@ export async function createBoard({ name, color }) {
   const boards = await listBoards();
   const board = {
     id: randomUUID(),
-    name: String(name || 'Neues Board').slice(0, 100),
+    name: String(name || 'New board').slice(0, 100),
     color: normalizeColor(color, 'yellow'),
     order: boards.length,
     createdAt: new Date().toISOString(),
@@ -124,7 +124,7 @@ export async function createBoard({ name, color }) {
 export async function updateBoard(boardId, patch) {
   const boards = await listBoards();
   const board = boards.find((b) => b.id === boardId);
-  if (!board) throw new HttpError(404, 'Board nicht gefunden');
+  if (!board) throw new HttpError(404, 'Board not found');
 
   if (patch.name !== undefined) board.name = String(patch.name).slice(0, 100);
   if (patch.color !== undefined && isColor(patch.color)) board.color = normalizeColor(patch.color, board.color);
@@ -135,7 +135,7 @@ export async function updateBoard(boardId, patch) {
 export async function deleteBoard(boardId) {
   const boards = await listBoards();
   const idx = boards.findIndex((b) => b.id === boardId);
-  if (idx === -1) throw new HttpError(404, 'Board nicht gefunden');
+  if (idx === -1) throw new HttpError(404, 'Board not found');
 
   await fs.rm(boardDir(boardId), { recursive: true, force: true });
   boards.splice(idx, 1);
@@ -143,7 +143,7 @@ export async function deleteBoard(boardId) {
   await saveBoards(boards);
 }
 
-/* ------------------------------- Spalten ------------------------------- */
+/* ------------------------------- Columns ------------------------------- */
 
 export async function listColumns(boardId) {
   await getBoard(boardId);
@@ -159,7 +159,7 @@ export async function createColumn(boardId, { name }) {
   const columns = await listColumns(boardId);
   const column = {
     id: randomUUID(),
-    name: String(name || 'Neue Spalte').slice(0, 60),
+    name: String(name || 'New column').slice(0, 60),
     order: columns.length,
   };
   columns.push(column);
@@ -171,7 +171,7 @@ export async function updateColumn(boardId, columnId, patch) {
   assertId(columnId, 'columnId');
   const columns = await listColumns(boardId);
   const column = columns.find((c) => c.id === columnId);
-  if (!column) throw new HttpError(404, 'Spalte nicht gefunden');
+  if (!column) throw new HttpError(404, 'Column not found');
 
   if (patch.name !== undefined) column.name = String(patch.name).slice(0, 60);
 
@@ -192,11 +192,11 @@ export async function deleteColumn(boardId, columnId) {
   assertId(columnId, 'columnId');
   const columns = await listColumns(boardId);
   const idx = columns.findIndex((c) => c.id === columnId);
-  if (idx === -1) throw new HttpError(404, 'Spalte nicht gefunden');
+  if (idx === -1) throw new HttpError(404, 'Column not found');
 
   const notes = await listNotes(boardId);
   if (notes.some((n) => n.column === columnId)) {
-    throw new HttpError(409, 'Spalte ist nicht leer - Notizen erst verschieben oder loeschen');
+    throw new HttpError(409, 'Column is not empty - move or delete its notes first');
   }
 
   columns.splice(idx, 1);
@@ -204,7 +204,7 @@ export async function deleteColumn(boardId, columnId) {
   await saveColumns(boardId, columns);
 }
 
-/* ------------------------------- Notizen ------------------------------- */
+/* -------------------------------- Notes -------------------------------- */
 
 export async function listNotes(boardId) {
   const dir = notesDir(boardId);
@@ -230,11 +230,11 @@ async function saveNote(boardId, note) {
   await writeJson(noteFile(boardId, note.id), note);
 }
 
-// Notizen tragen keine eigene Farbe - die Farbe kommt vom Board.
+// Notes carry no color of their own - the color comes from the board.
 export async function createNote(boardId, { column, text }) {
   const columns = await listColumns(boardId);
   const target = columns.find((c) => c.id === column) || columns[0];
-  if (!target) throw new HttpError(400, 'Board hat keine Spalten');
+  if (!target) throw new HttpError(400, 'Board has no columns');
 
   const inColumn = (await listNotes(boardId)).filter((n) => n.column === target.id);
   const now = new Date().toISOString();
@@ -254,18 +254,18 @@ export async function createNote(boardId, { column, text }) {
 export async function updateNote(boardId, noteId, patch) {
   const notes = await listNotes(boardId);
   const note = notes.find((n) => n.id === noteId);
-  if (!note) throw new HttpError(404, 'Notiz nicht gefunden');
+  if (!note) throw new HttpError(404, 'Note not found');
 
   const oldColumn = note.column;
 
   if (patch.text !== undefined) note.text = String(patch.text).slice(0, 5000);
-  delete note.color; // Altbestand: Farbe lag frueher auf der Notiz
+  delete note.color; // Legacy data: the color used to live on the note
 
   let moved = false;
   if (patch.column !== undefined && patch.column !== note.column) {
     const columns = await listColumns(boardId);
     if (!columns.some((c) => c.id === patch.column)) {
-      throw new HttpError(400, 'Zielspalte existiert nicht');
+      throw new HttpError(400, 'Target column does not exist');
     }
     note.column = patch.column;
     moved = true;
@@ -279,7 +279,7 @@ export async function updateNote(boardId, noteId, patch) {
     return note;
   }
 
-  // Neu einsortieren und Positionen der betroffenen Spalten auf 0..n-1 normalisieren.
+  // Re-insert and normalize the positions of the affected columns to 0..n-1.
   const targetPos = patch.position === undefined ? note.position : Number(patch.position) || 0;
   const others = notes.filter((n) => n.id !== note.id);
   const dirty = new Map();
@@ -311,7 +311,7 @@ export async function updateNote(boardId, noteId, patch) {
 export async function deleteNote(boardId, noteId) {
   const notes = await listNotes(boardId);
   const note = notes.find((n) => n.id === noteId);
-  if (!note) throw new HttpError(404, 'Notiz nicht gefunden');
+  if (!note) throw new HttpError(404, 'Note not found');
 
   await fs.rm(noteFile(boardId, noteId), { force: true });
 

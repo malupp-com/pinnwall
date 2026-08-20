@@ -1,54 +1,68 @@
-# 📌 Post-it-Board
+# 📌 Post-it Board
 
-Selbstgehostetes Post-it-/Kanban-Board. Ein Nutzer, mehrere Boards, keine
-Datenbank — alles liegt als JSON im Dateisystem.
+Self-hosted post-it / kanban board. One user, many boards, no database —
+everything is stored as JSON on the file system.
 
-## Lokal starten
+- Boards with freely named columns, drag & drop between them
+- One color per board: eight preset colors or any custom hex value
+- "All boards" view that merges every board into a single board
+- Password login, session cookie, no accounts to manage
+- Runs from a single container, data lives in one mounted directory
+
+## Quick start
 
 ```bash
-APP_PASSWORD=geheim npm start
+APP_PASSWORD=secret npm start
 ```
 
-Dann http://localhost:3000 öffnen und mit dem Passwort anmelden.
+Open http://localhost:3000 and sign in with that password.
 
-## Konfiguration
+## Configuration
 
-| Variable | Pflicht | Bedeutung |
+| Variable | Required | Meaning |
 |---|---|---|
-| `APP_PASSWORD` | ja | Passwort für den Login. Fehlt es, startet der Server nicht. |
-| `SESSION_SECRET` | nein | Signiert die Session-Cookies. Ohne Angabe wird `data/.session-secret` erzeugt und wiederverwendet. |
-| `PORT` | nein | Standard `3000`. |
-| `DATA_DIR` | nein | Standard `./data`. |
-| `NODE_ENV` | nein | Bei `production` bekommt das Cookie das `Secure`-Flag (setzt HTTPS voraus). |
-
-## Zugriffsschutz
-
-- Login-Seite mit einem gemeinsamen Passwort, Session als signiertes
-  `httpOnly`-Cookie (HMAC-SHA256), 30 Tage gültig.
-- Nach 5 Fehlversuchen ist die IP 15 Minuten gesperrt.
-- Alle Routen außer `/api/login`, `/login.html` und `/style.css` sind geschützt.
-- Schreibende Requests müssen vom eigenen Origin kommen (CSRF).
-
-Das Session-Secret liegt im `data/`-Volume, damit Anmeldungen einen Redeploy
-überleben. Wird das Volume gelöscht (oder `SESSION_SECRET` geändert), müssen sich
-alle Geräte neu anmelden.
+| `APP_PASSWORD` | yes | Login password. Without it the server refuses to start. |
+| `SESSION_SECRET` | no | Signs the session cookies. If unset, `data/.session-secret` is generated and reused. |
+| `PORT` | no | Defaults to `3000`. |
+| `DATA_DIR` | no | Defaults to `./data`. |
+| `NODE_ENV` | no | With `production` the cookie gets the `Secure` flag (requires HTTPS). |
 
 ## Docker
 
 ```bash
-echo "APP_PASSWORD=geheim" > .env && docker compose up --build
+echo "APP_PASSWORD=secret" > .env && docker compose up --build
 ```
+
+The compose file mounts `./data` into the container, so notes survive a
+rebuild.
 
 ## Coolify
 
-1. Neue Anwendung vom Typ **Dockerfile**, Repo verbinden.
-2. Environment Variable `APP_PASSWORD` setzen (und optional `SESSION_SECRET`,
-   z.B. `openssl rand -hex 32`).
-3. **Persistent Volume** auf `/app/data` mounten — ohne das sind nach jedem
-   Redeploy alle Notizen weg.
-4. `NODE_ENV=production` setzen, sobald die Domain per HTTPS läuft.
+1. New application of type **Dockerfile**, connect this repository.
+2. Set the environment variable `APP_PASSWORD` (and optionally
+   `SESSION_SECRET`, e.g. `openssl rand -hex 32`).
+3. Mount a **persistent volume** at `/app/data` — without it every redeploy
+   wipes all notes.
+4. Set `NODE_ENV=production` once the domain is served over HTTPS.
 
-## Datenablage
+Port `3000` is exposed and the image ships a `HEALTHCHECK` against
+`/login.html`, which Coolify picks up as the container health status. The
+server trusts one proxy hop, so the rate limit sees the real client IP behind
+Traefik.
+
+## Security
+
+- Login page with a single shared password, session stored in a signed
+  `httpOnly` cookie (HMAC-SHA256), valid for 30 days.
+- After 5 failed attempts an IP is locked out for 15 minutes.
+- Every route except `/api/login`, `/login.html` and `/style.css` requires a
+  session.
+- Writing requests must come from the same origin (CSRF).
+
+The session secret lives in the `data/` volume so logins survive a redeploy.
+Deleting the volume (or changing `SESSION_SECRET`) signs every device out.
+
+## Data layout
 
 ```
 data/
@@ -59,41 +73,47 @@ data/
       note-<uuid>.json         { id, column, text, position, createdAt, updatedAt }
 ```
 
-Ein Backup ist ein Kopieren des `data/`-Ordners. Wer Historie will, kann darin
-ein `git init` machen und regelmäßig committen.
+A backup is a copy of the `data/` directory. For history, run `git init`
+inside it and commit regularly.
 
 ## API
 
-Alles unter `/api`, JSON, Session-Cookie nötig.
+Everything lives under `/api`, speaks JSON and needs the session cookie.
 
-| Methode | Pfad |
+| Method | Path |
 |---|---|
 | POST | `/api/login`, `/api/logout` |
 | GET | `/api/me` |
 | GET, POST | `/api/boards` |
-| GET | `/api/boards/overview` (alle Boards samt Spalten und Notizen) |
+| GET | `/api/boards/overview` (all boards including columns and notes) |
 | GET, PATCH, DELETE | `/api/boards/:boardId` |
 | POST | `/api/boards/:boardId/columns` |
 | PATCH, DELETE | `/api/boards/:boardId/columns/:columnId` |
 | GET, POST | `/api/boards/:boardId/notes` |
 | PATCH, DELETE | `/api/boards/:boardId/notes/:noteId` |
 
-Eine Spalte lässt sich nur löschen, wenn sie leer ist (sonst `409`).
+A column can only be deleted while it is empty (otherwise `409`).
 
-## Bedienung
+## Usage
 
-- **Alle Boards**: erster Eintrag in der Sidebar — sieht aus wie ein normales
-  Board, enthält aber die Notizen aller Boards. Spalten mit gleichem Namen
-  werden zu einer zusammengelegt, jede Notiz trägt die Farbe ihres Boards und
-  dessen Namen als kleines Label. Text bearbeiten, verschieben und löschen geht
-  dort genauso; Spalten anlegen/umbenennen/löschen und neue Notizen nur im
-  einzelnen Board (sonst wäre das Zielboard mehrdeutig). Verschiebt man eine
-  Notiz in eine Spalte, die ihr Board nicht hat, ist der Eintrag gesperrt.
-- Notiz anlegen: `+` in der Spaltenkopfzeile.
-- Text bearbeiten: auf die Notiz klicken; `Cmd/Ctrl+Enter` oder Klick daneben
-  speichert, `Esc` verwirft.
-- Farbe: gehört zum **Board**, nicht zur einzelnen Notiz. Beim Anlegen wählen
-  oder später über „Bearbeiten" ändern — alle Notizen des Boards ziehen mit.
-- Verschieben: Drag & Drop am Desktop, `⋯` → Zielspalte auf dem Handy
-  (HTML5-Drag & Drop funktioniert auf iOS nicht).
-- Spalte umbenennen: auf den Spaltennamen klicken.
+- **All boards**: first entry in the sidebar — looks like a normal board but
+  contains the notes of every board. Columns with the same name are merged,
+  each note carries its board's color and shows the board name as a small
+  label. Editing text, moving and deleting work there as well; creating,
+  renaming and deleting columns and adding notes only work inside a single
+  board (otherwise the target board would be ambiguous). Moving a note into a
+  column its board does not have is blocked.
+- Add a note: `+` in the column header.
+- Edit text: click the note; `Cmd/Ctrl+Enter` or a click outside saves, `Esc`
+  discards.
+- Color: belongs to the **board**, not to a single note. Pick one of the eight
+  presets or a custom color via the 🎨 swatch when creating the board, or
+  change it later through "Edit" — every note of that board follows. Dark
+  custom colors automatically switch the note to light text.
+- Move: drag & drop on desktop, `⋯` → target column on mobile (HTML5 drag &
+  drop does not work on iOS).
+- Rename a column: click its name.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

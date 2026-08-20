@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DATA_DIR } from './storage.js';
 
 export const COOKIE_NAME = 'sid';
-export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 Tage
+export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 const MAX_FAILS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
@@ -14,15 +14,15 @@ let passwordDigest = null;
 let secret = null;
 
 /**
- * Laedt Passwort und Signatur-Secret. Ohne APP_PASSWORD wird bewusst geworfen -
- * ein Fallback auf "offen" waere genau der Fehler, den diese Datei verhindern soll.
+ * Loads the password and the signing secret. Missing APP_PASSWORD throws on
+ * purpose - falling back to "open" would be exactly the bug this file prevents.
  */
 export function initAuth() {
   const password = process.env.APP_PASSWORD;
   if (!password) {
     throw new Error(
-      'APP_PASSWORD ist nicht gesetzt. Ohne Passwort startet die App nicht - ' +
-      'z.B. mit `APP_PASSWORD=geheim npm start` starten (siehe .env.example).',
+      'APP_PASSWORD is not set. The app does not start without a password - ' +
+      'run it e.g. with `APP_PASSWORD=secret npm start` (see .env.example).',
     );
   }
   passwordDigest = sha256(password);
@@ -34,8 +34,8 @@ function sha256(value) {
 }
 
 /**
- * Secret aus ENV, sonst einmalig erzeugen und im data/-Volume ablegen.
- * Dadurch ueberleben Sessions einen Redeploy, solange das Volume bleibt.
+ * Secret from the environment, otherwise generated once and stored in the
+ * data/ volume, so sessions survive a redeploy as long as the volume stays.
  */
 function loadSecret() {
   if (process.env.SESSION_SECRET) return Buffer.from(process.env.SESSION_SECRET, 'utf8');
@@ -54,7 +54,7 @@ function loadSecret() {
 
 export function checkPassword(input) {
   if (typeof input !== 'string' || input.length === 0) return false;
-  // Digests sind immer 32 Byte -> timingSafeEqual wirft nicht und leakt keine Laenge.
+  // Digests are always 32 bytes -> timingSafeEqual never throws and leaks no length.
   return crypto.timingSafeEqual(sha256(input), passwordDigest);
 }
 
@@ -101,7 +101,7 @@ export function cookieOptions() {
   };
 }
 
-/* ---------------------------- Rate-Limit -------------------------------- */
+/* ---------------------------- Rate limit -------------------------------- */
 
 const attempts = new Map(); // ip -> { fails, until }
 
@@ -133,22 +133,22 @@ export function requireAuth(req, res, next) {
   if (verifySessionToken(req.cookies?.[COOKIE_NAME])) return next();
 
   if (req.path.startsWith('/api/')) {
-    return res.status(401).json({ error: 'Nicht eingeloggt' });
+    return res.status(401).json({ error: 'Not signed in' });
   }
   return res.redirect(302, '/login.html');
 }
 
 /**
- * Minimaler CSRF-Schutz: schreibende Requests muessen vom eigenen Origin kommen.
- * Zusammen mit sameSite=lax reicht das fuer den Single-User-Fall.
+ * Minimal CSRF protection: writing requests have to come from our own origin.
+ * Together with sameSite=lax that is enough for the single-user case.
  */
 export function sameOriginOnly(req, res, next) {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
 
   const origin = req.get('origin');
-  if (!origin) return next(); // curl & Co. senden keinen Origin
+  if (!origin) return next(); // curl and friends send no Origin
   try {
     if (new URL(origin).host === req.get('host')) return next();
-  } catch { /* kaputter Origin-Header -> ablehnen */ }
-  return res.status(403).json({ error: 'Ungueltiger Origin' });
+  } catch { /* broken Origin header -> reject */ }
+  return res.status(403).json({ error: 'Invalid origin' });
 }
