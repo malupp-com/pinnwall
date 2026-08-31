@@ -277,6 +277,9 @@ function renderNoteColumnsPicker(wrapper, column) {
 /* ------------------------------ Rendering ------------------------------- */
 
 function render() {
+  // Every card is rebuilt below, so a menu left open would float free of its note.
+  closeMenus();
+
   const board = currentBoard();
   el.title.textContent = board ? board.name : 'All boards';
   el.editBoard.hidden = !board;
@@ -444,7 +447,7 @@ function renderNote(note) {
   move.title = 'Move';
   move.addEventListener('click', (event) => {
     event.stopPropagation();
-    openMoveMenu(card, note);
+    openMoveMenu(move, note);
   });
 
   const remove = document.createElement('button');
@@ -558,12 +561,35 @@ function startEdit(card, note) {
 
 /* ------------------------- Moving (menu, touch) ------------------------- */
 
+let openMenuAnchor = null;
+
 function closeMenus() {
   document.querySelectorAll('.menu').forEach((m) => m.remove());
+  openMenuAnchor = null;
 }
 
-function openMoveMenu(card, note) {
-  const wasOpen = card.querySelector('.menu');
+/* The menu lives on <body> so the column's scroll container cannot clip it;
+   it is positioned by hand under the button that opened it. */
+function placeMenu(menu, anchor) {
+  const gap = 6;
+  const box = anchor.getBoundingClientRect();
+  const size = menu.getBoundingClientRect();
+
+  let left = box.right - size.width;
+  left = Math.min(left, window.innerWidth - size.width - 8);
+  left = Math.max(8, left);
+
+  let top = box.bottom + gap;
+  if (top + size.height > window.innerHeight - 8) {
+    top = Math.max(8, box.top - gap - size.height);
+  }
+
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+}
+
+function openMoveMenu(anchor, note) {
+  const wasOpen = openMenuAnchor === anchor;
   closeMenus();
   if (wasOpen) return;
 
@@ -586,11 +612,20 @@ function openMoveMenu(card, note) {
     menu.append(button);
   });
 
-  card.append(menu);
+  document.body.append(menu);
+  openMenuAnchor = anchor;
+  placeMenu(menu, anchor);
 }
 
 document.addEventListener('click', (event) => {
   if (!event.target.closest('.menu') && !event.target.closest('.icon-btn')) closeMenus();
+});
+
+/* A fixed menu does not travel with its note, so drop it when things move. */
+document.addEventListener('scroll', closeMenus, true);
+window.addEventListener('resize', closeMenus);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeMenus();
 });
 
 /* ---------------------------- Drag & Drop ------------------------------- */
