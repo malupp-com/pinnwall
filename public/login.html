@@ -13,12 +13,26 @@
     <label for="password">Password</label>
     <input type="password" id="password" name="password" autocomplete="current-password" autofocus required>
     <button type="submit">Sign in</button>
+    <p class="demo-hint" id="demo-hint" hidden></p>
     <p class="error" id="error" role="alert" hidden></p>
   </form>
 
   <script>
     const form = document.getElementById('login-form');
     const error = document.getElementById('error');
+
+    // Demo deployments publish the password and hand every visitor their own
+    // board, so there is nothing to guess and nothing to share.
+    fetch('/api/demo')
+      .then((res) => res.json())
+      .then((info) => {
+        if (!info.demo) return;
+        const hint = document.getElementById('demo-hint');
+        hint.textContent = 'Demo - the password is filled in for you. You get your own board.';
+        hint.hidden = false;
+        document.getElementById('password').value = info.password;
+      })
+      .catch(() => {});
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();

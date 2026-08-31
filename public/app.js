@@ -33,6 +33,10 @@ function isDark(color) {
 const LAST_BOARD_KEY = 'pinnwall:lastBoard';
 const OVERVIEW = '__overview__';
 
+// Identifies this tab on the live-update stream so it can skip the echo of its
+// own writes - it has already rendered them.
+const CLIENT_ID = Math.random().toString(36).slice(2);
+
 // How many notes sit next to each other in a column. Chosen in the column
 // header and stored per column; the columns of the all-boards view belong to
 // no single board, so their setting lives in localStorage.
@@ -68,9 +72,12 @@ const currentBoard = () => state.boards.find((b) => b.id === state.view);
 /* -------------------------------- API ---------------------------------- */
 
 async function api(method, path, body) {
+  const headers = { 'X-Client-Id': CLIENT_ID };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
   const res = await fetch(`/api${path}`, {
     method,
-    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
@@ -393,11 +400,37 @@ function renderNote(note) {
     card.append(badge);
   }
 
+  // Who touched this note. An agent working on the board has to be visible on
+  // the board itself, not only in the chat transcript next to it.
+  const marks = document.createElement('div');
+  marks.className = 'note-marks';
+
+  if (note.author === 'agent') {
+    const badge = document.createElement('span');
+    badge.className = 'mark mark-agent';
+    badge.textContent = `\u{1F916} ${note.agentName || 'agent'}`;
+    badge.title = 'Created by an agent';
+    marks.append(badge);
+  }
+
+  if (note.claim) {
+    const claim = document.createElement('span');
+    claim.className = 'mark mark-claim';
+    const who = note.claim.agentName || note.claim.by;
+    claim.textContent = note.claim.by === 'agent' ? `\u{1F527} ${who} is on it` : `\u{1F464} ${who} is on it`;
+    claim.title = `Claimed ${new Date(note.claim.at).toLocaleString()}`;
+    marks.append(claim);
+  }
+
+  if (marks.children.length) card.append(marks);
+
   const text = document.createElement('div');
   text.className = note.text ? 'note-text' : 'note-text empty';
   text.textContent = note.text;
   text.addEventListener('click', () => startEdit(card, note));
   card.append(text);
+
+  if (note.comments?.length) card.append(renderComments(note));
 
   const actions = document.createElement('div');
   actions.className = 'note-actions';
@@ -429,6 +462,55 @@ function renderNote(note) {
   card.append(actions);
   attachDragSource(card, note);
   return card;
+}
+
+/**
+ * The comment thread is how the agent reports back on a note and how the human
+ * answers, so the conversation stays on the note instead of in a chat window.
+ */
+function renderComments(note) {
+  const wrap = document.createElement('details');
+  wrap.className = 'note-comments';
+
+  const summary = document.createElement('summary');
+  const count = note.comments.length;
+  summary.textContent = `\u{1F4AC} ${count} ${count === 1 ? 'comment' : 'comments'}`;
+  wrap.append(summary);
+
+  note.comments.forEach((comment) => {
+    const item = document.createElement('div');
+    item.className = 'comment';
+
+    const who = document.createElement('span');
+    who.className = 'comment-who';
+    who.textContent = comment.author === 'agent'
+      ? `\u{1F916} ${comment.agentName || 'agent'}`
+      : '\u{1F464} you';
+
+    const body = document.createElement('span');
+    body.className = 'comment-text';
+    body.textContent = comment.text;
+
+    item.append(who, body);
+    wrap.append(item);
+  });
+
+  const reply = document.createElement('input');
+  reply.className = 'comment-reply';
+  reply.placeholder = 'Reply\u2026';
+  reply.maxLength = 1000;
+  reply.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || !reply.value.trim()) return;
+    const text = reply.value;
+    reply.value = '';
+    guard(async () => {
+      await api('POST', `/boards/${note.boardId}/notes/${note.id}/comments`, { text, author: 'human' });
+      await show(state.view);
+    });
+  });
+  wrap.append(reply);
+
+  return wrap;
 }
 
 /* ------------------------------ Editing text ---------------------------- */
@@ -765,6 +847,74 @@ el.toggleSidebar.addEventListener('click', () => {
 });
 el.backdrop.addEventListener('click', closeSidebar);
 
+/* ---------------------------- Live updates ------------------------------ */
+
+/**
+ * A write anywhere in this workspace - from another tab, another device or an
+ * agent - reloads the current view. The render path is a full refresh already,
+ * so there is nothing to diff.
+ */
+/** True while the human is mid-sentence somewhere on the board. */
+function isTyping() {
+  return Boolean(document.querySelector('.note.editing'))
+    || Boolean(document.activeElement?.classList.contains('comment-reply'));
+}
+
+let retryTimer;
+
+function refreshFromStream() {
+  // Never pull the rug out from under someone who is typing - but do not drop
+  // the update either, or the board stays stale until the next agent action.
+  if (isTyping()) {
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(refreshFromStream, 1000);
+    return;
+  }
+
+  guard(async () => {
+    await loadBoards();
+    await show(state.view);
+  });
+}
+
+function connectLiveUpdates() {
+  if (!('EventSource' in window)) return;
+
+  const source = new EventSource('/api/events');
+  let timer;
+
+  source.addEventListener('message', (event) => {
+    let payload;
+    try {
+      payload = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (payload.actor === CLIENT_ID) return; // our own write, already rendered
+
+    // Agents write in bursts - coalesce them into one re-render.
+    clearTimeout(timer);
+    timer = setTimeout(refreshFromStream, 150);
+  });
+
+  // EventSource reconnects on its own; nothing to do but stay quiet.
+  source.addEventListener('error', () => {});
+}
+
+/* ---------------------------- Agent bridge ------------------------------ */
+
+// mcp.js registers the WebMCP tools and drives the app through this. Keeping it
+// to one object means the tools go through exactly the same calls the UI does.
+window.Pinnwall = {
+  api,
+  show,
+  loadBoards,
+  toast,
+  state,
+  get view() { return state.view; },
+  OVERVIEW,
+};
+
 /* -------------------------------- Start --------------------------------- */
 
 localStorage.removeItem('pinnwall:overviewColumnWidth'); // dropped setting
@@ -772,4 +922,6 @@ localStorage.removeItem('pinnwall:overviewColumnWidth'); // dropped setting
 guard(async () => {
   await loadBoards();
   await show(localStorage.getItem(LAST_BOARD_KEY) || OVERVIEW);
+  connectLiveUpdates();
+  window.dispatchEvent(new Event('pinnwall:ready'));
 });
