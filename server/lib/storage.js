@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -8,7 +9,29 @@ export const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.join(ROOT, 'data');
 
-const BOARDS_FILE = path.join(DATA_DIR, 'boards.json');
+/**
+ * Demo deployments give every session its own directory below DATA_DIR so that
+ * concurrent visitors do not share a board. Without an active workspace - the
+ * normal self-hosted case - every path falls back to DATA_DIR unchanged.
+ */
+const workspace = new AsyncLocalStorage();
+
+export function runInWorkspace(dir, fn) {
+  return workspace.run(dir, fn);
+}
+
+export function currentWorkspace() {
+  return workspace.getStore() ?? DATA_DIR;
+}
+
+function dataDir() {
+  return workspace.getStore() ?? DATA_DIR;
+}
+
+function boardsFile() {
+  return path.join(dataDir(), 'boards.json');
+}
+
 const ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export const COLORS = ['yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'teal', 'green'];
@@ -78,16 +101,16 @@ async function readJson(file, fallback) {
 }
 
 export async function ensureDataDir() {
-  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.mkdir(dataDir(), { recursive: true });
   try {
-    await fs.access(BOARDS_FILE);
+    await fs.access(boardsFile());
   } catch {
-    await writeJson(BOARDS_FILE, []);
+    await writeJson(boardsFile(), []);
   }
 }
 
 function boardDir(boardId) {
-  return path.join(DATA_DIR, `board-${assertId(boardId, 'boardId')}`);
+  return path.join(dataDir(), `board-${assertId(boardId, 'boardId')}`);
 }
 
 function notesDir(boardId) {
@@ -101,12 +124,12 @@ function noteFile(boardId, noteId) {
 /* ------------------------------- Boards -------------------------------- */
 
 export async function listBoards() {
-  const boards = await readJson(BOARDS_FILE, []);
+  const boards = await readJson(boardsFile(), []);
   return boards.sort((a, b) => a.order - b.order);
 }
 
 async function saveBoards(boards) {
-  await writeJson(BOARDS_FILE, boards);
+  await writeJson(boardsFile(), boards);
 }
 
 export async function getBoard(boardId) {
@@ -238,6 +261,7 @@ export async function listNotes(boardId) {
   );
   return notes
     .filter(Boolean)
+    .map(normalizeNote)
     .sort((a, b) => a.position - b.position);
 }
 
@@ -245,8 +269,35 @@ async function saveNote(boardId, note) {
   await writeJson(noteFile(boardId, note.id), note);
 }
 
+/* --- Who did what: notes remember whether a human or an agent touched them --- */
+
+export const AUTHORS = ['human', 'agent'];
+const MAX_COMMENTS = 50;
+
+function normalizeAuthor(value, fallback = 'human') {
+  return AUTHORS.includes(value) ? value : fallback;
+}
+
+function normalizeAgentName(value) {
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, 60) : null;
+}
+
+/**
+ * Notes written before the agent fields existed simply lack them, so every read
+ * fills in the defaults instead of migrating the files on disk.
+ */
+function normalizeNote(note) {
+  return {
+    ...note,
+    author: normalizeAuthor(note.author),
+    agentName: normalizeAgentName(note.agentName),
+    claim: note.claim && typeof note.claim.by === 'string' ? note.claim : null,
+    comments: Array.isArray(note.comments) ? note.comments : [],
+  };
+}
+
 // Notes carry no color of their own - the color comes from the board.
-export async function createNote(boardId, { column, text }) {
+export async function createNote(boardId, { column, text, author, agentName }) {
   const columns = await listColumns(boardId);
   const target = columns.find((c) => c.id === column) || columns[0];
   if (!target) throw new HttpError(400, 'Board has no columns');
@@ -260,6 +311,10 @@ export async function createNote(boardId, { column, text }) {
     position: inColumn.length,
     createdAt: now,
     updatedAt: now,
+    author: normalizeAuthor(author),
+    agentName: normalizeAgentName(agentName),
+    claim: null,
+    comments: [],
   };
   await fs.mkdir(notesDir(boardId), { recursive: true });
   await saveNote(boardId, note);
@@ -338,4 +393,59 @@ export async function deleteNote(boardId, noteId) {
       return saveNote(boardId, n);
     }).filter(Boolean),
   );
+}
+
+/**
+ * A claim is how an agent announces what it is working on, so the human sees it
+ * on the board instead of finding out afterwards.
+ */
+export async function claimNote(boardId, noteId, { by, agentName } = {}) {
+  const notes = await listNotes(boardId);
+  const note = notes.find((n) => n.id === noteId);
+  if (!note) throw new HttpError(404, 'Note not found');
+
+  const claimant = normalizeAuthor(by, 'agent');
+  const name = normalizeAgentName(agentName);
+  if (note.claim && !(note.claim.by === claimant && note.claim.agentName === name)) {
+    const holder = note.claim.agentName || note.claim.by;
+    throw new HttpError(409, `Note is already claimed by ${holder}`);
+  }
+
+  note.claim = { by: claimant, agentName: name, at: new Date().toISOString() };
+  note.updatedAt = note.claim.at;
+  await saveNote(boardId, note);
+  return note;
+}
+
+export async function releaseNote(boardId, noteId) {
+  const notes = await listNotes(boardId);
+  const note = notes.find((n) => n.id === noteId);
+  if (!note) throw new HttpError(404, 'Note not found');
+
+  note.claim = null;
+  note.updatedAt = new Date().toISOString();
+  await saveNote(boardId, note);
+  return note;
+}
+
+/** Comments turn a note into a thread the human and the agent share. */
+export async function addComment(boardId, noteId, { text, author, agentName } = {}) {
+  const body = String(text ?? '').trim();
+  if (!body) throw new HttpError(400, 'Comment text is required');
+
+  const notes = await listNotes(boardId);
+  const note = notes.find((n) => n.id === noteId);
+  if (!note) throw new HttpError(404, 'Note not found');
+
+  const comment = {
+    id: randomUUID(),
+    author: normalizeAuthor(author),
+    agentName: normalizeAgentName(agentName),
+    text: body.slice(0, 1000),
+    at: new Date().toISOString(),
+  };
+  note.comments = [...note.comments, comment].slice(-MAX_COMMENTS);
+  note.updatedAt = comment.at;
+  await saveNote(boardId, note);
+  return note;
 }

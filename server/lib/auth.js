@@ -7,6 +7,12 @@ import { DATA_DIR } from './storage.js';
 export const COOKIE_NAME = 'sid';
 export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
+/**
+ * Demo mode publishes the password and hands every session its own workspace,
+ * so several judges can try the board at the same time without colliding.
+ */
+export const DEMO_MODE = process.env.DEMO_MODE === '1' || process.env.DEMO_MODE === 'true';
+
 const MAX_FAILS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 
@@ -64,30 +70,32 @@ function sign(payloadB64) {
   return crypto.createHmac('sha256', secret).update(payloadB64).digest('base64url');
 }
 
-export function createSessionToken() {
+export function createSessionToken(claims = {}) {
   const now = Date.now();
   const payload = Buffer.from(
-    JSON.stringify({ iat: now, exp: now + SESSION_MAX_AGE_MS }),
+    JSON.stringify({ ...claims, iat: now, exp: now + SESSION_MAX_AGE_MS }),
     'utf8',
   ).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
+/** Returns the decoded payload for a valid token, otherwise null. */
 export function verifySessionToken(token) {
-  if (typeof token !== 'string') return false;
+  if (typeof token !== 'string') return null;
   const [payloadB64, signature] = token.split('.');
-  if (!payloadB64 || !signature) return false;
+  if (!payloadB64 || !signature) return null;
 
   const expected = Buffer.from(sign(payloadB64), 'utf8');
   const given = Buffer.from(signature, 'utf8');
-  if (expected.length !== given.length) return false;
-  if (!crypto.timingSafeEqual(expected, given)) return false;
+  if (expected.length !== given.length) return null;
+  if (!crypto.timingSafeEqual(expected, given)) return null;
 
   try {
-    const { exp } = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-    return typeof exp === 'number' && Date.now() < exp;
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    if (typeof payload?.exp !== 'number' || Date.now() >= payload.exp) return null;
+    return payload;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -130,7 +138,11 @@ export function clearLoginFailures(ip) {
 /* ---------------------------- Middleware -------------------------------- */
 
 export function requireAuth(req, res, next) {
-  if (verifySessionToken(req.cookies?.[COOKIE_NAME])) return next();
+  const session = verifySessionToken(req.cookies?.[COOKIE_NAME]);
+  if (session) {
+    req.session = session;
+    return next();
+  }
 
   if (req.path.startsWith('/api/')) {
     return res.status(401).json({ error: 'Not signed in' });

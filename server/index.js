@@ -4,8 +4,10 @@ import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 
-import { initAuth, requireAuth, sameOriginOnly } from './lib/auth.js';
-import { HttpError, ensureDataDir } from './lib/storage.js';
+import { DEMO_MODE, initAuth, requireAuth, sameOriginOnly } from './lib/auth.js';
+import { withWorkspace } from './lib/demo.js';
+import { broadcastWrites, subscribe } from './lib/events.js';
+import { HttpError, assertId, ensureDataDir } from './lib/storage.js';
 import authRoutes from './routes/auth.js';
 import boardRoutes from './routes/boards.js';
 import noteRoutes from './routes/notes.js';
@@ -33,7 +35,25 @@ app.get('/style.css', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'style.cs
 // --- everything below this line requires a session ---
 app.use(requireAuth);
 
-app.get('/api/me', (req, res) => res.json({ ok: true }));
+/**
+ * Demo sessions carry a workspace id and get their own directory below
+ * DATA_DIR. Without one every request keeps using DATA_DIR itself, so ordinary
+ * self-hosted installs are untouched.
+ */
+app.use((req, res, next) => {
+  const ws = req.session?.ws;
+  if (!ws) return next();
+  assertId(ws, 'workspace');
+  withWorkspace(ws, next).catch(next);
+});
+
+app.get('/api/me', (req, res) => res.json({ ok: true, demo: DEMO_MODE }));
+
+// Live board updates, so a human on a phone sees what an agent does in another
+// browser. Must sit before express.static, which would otherwise 404 it.
+app.get('/api/events', (req, res) => subscribe(req, res));
+
+app.use('/api/boards', broadcastWrites);
 app.use('/api/boards', boardRoutes);
 app.use('/api/boards', noteRoutes);
 

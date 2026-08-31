@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
+
 import { Router } from 'express';
 
 import {
   COOKIE_NAME,
+  DEMO_MODE,
   checkPassword,
   clearLoginFailures,
   cookieOptions,
@@ -11,6 +14,16 @@ import {
 } from '../lib/auth.js';
 
 const router = Router();
+
+/**
+ * Public on purpose, and only in demo mode: the password IS the published one,
+ * so the login page can prefill it and a judge is one click from the board.
+ * With DEMO_MODE off this says nothing at all.
+ */
+router.get('/demo', (req, res) => {
+  if (!DEMO_MODE) return res.json({ demo: false });
+  return res.json({ demo: true, password: process.env.APP_PASSWORD });
+});
 
 router.post('/login', (req, res) => {
   const ip = req.ip || 'unknown';
@@ -29,7 +42,10 @@ router.post('/login', (req, res) => {
   }
 
   clearLoginFailures(ip);
-  res.cookie(COOKIE_NAME, createSessionToken(), cookieOptions());
+  // In demo mode every login opens a private workspace, so judges trying the
+  // board at the same time do not edit each other's notes.
+  const claims = DEMO_MODE ? { ws: randomUUID() } : {};
+  res.cookie(COOKIE_NAME, createSessionToken(claims), cookieOptions());
   res.json({ ok: true });
 });
 
